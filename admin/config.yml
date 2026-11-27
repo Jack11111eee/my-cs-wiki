@@ -9,7 +9,7 @@ backend:
 
 # 上传的图片落到 VitePress 的 public 目录，正文里用带 base 的路径引用
 media_folder: docs/public/media
-public_folder: /my-cs-wiki/media
+public_folder: /media
 
 collections:
   - name: insights

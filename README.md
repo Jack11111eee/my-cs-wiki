@@ -2,7 +2,7 @@
 
 比特碎金笺。
 
-在线阅读：https://jack11111eee.github.io/my-cs-wiki/
+在线阅读：https://wiki.niltimeo.com/
 
 ## 目录
 

@@ -20,7 +20,7 @@ export default defineConfig({
   lang: 'zh-CN',
   title: 'my-cs-wiki',
   description: '我的计算机经验总结',
-  base: '/my-cs-wiki/',
+  base: '/',
 
   themeConfig: {
     nav: [
