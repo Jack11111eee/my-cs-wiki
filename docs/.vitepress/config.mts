@@ -1,66 +1,103 @@
+import { cpSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig } from 'vitepress'
 
-// 心得页的内容存在 frontmatter 的 notes 列表里（便于 Sveltia CMS 逐条编辑）。
-// 这里在构建时把它还原成正文的「标题 + 有序列表」，渲染结果与原稿一致。
+/* 心得页的内容存在 frontmatter 的 notes 列表里（便于 Sveltia CMS 逐条编辑）。
+   这里在构建时把每条还原成一节：短标题 + 正文。标了 old 的条目折叠在上一条下面。
+   正文按 Markdown 解析；为了让后台里随手敲的换行也成段，单个换行会当成分段处理。 */
+type Note = { title: string; body: string; id?: string; old?: boolean }
+
+function toMarkdown(body: string) {
+  const lines = String(body).split('\n')
+  let fence = false
+  return lines
+    .map((line, i) => {
+      if (/^\s*(```|~~~)/.test(line)) fence = !fence
+      const next = lines[i + 1] ?? ''
+      const plain = !fence && line.trim() && next.trim() && !/^(\s|[-*+>|]|\d+[.)]\s|```|~~~)/.test(next)
+      return plain ? line + '\n' : line
+    })
+    .join('\n')
+}
+
 function insightsNotesPlugin(md: any) {
+  const esc = md.utils.escapeHtml
+
   md.core.ruler.push('insights-notes', (state: any) => {
-    const { title, notes } = state.env?.frontmatter ?? {}
-    if (!Array.isArray(notes) || state.env?.__insightsRendered) return
+    const notes: Note[] | undefined = state.env?.frontmatter?.notes
+    if (!Array.isArray(notes) || state.env.__insightsRendered) return
 
-    const head = title ? `# ${title}\n\n` : ''
-    const list = notes
-      .map((note: string) => `1. ${String(note).replace(/\n/g, '\n   ')}`)
-      .join('\n')
+    state.env.links ??= [] // 共用同一个数组，站内死链检查才看得到这里的链接
+    const body = (n: Note) =>
+      md
+        .render(toMarkdown(n.body), { ...state.env, __insightsRendered: true })
+        .replace(/<p>([a-z])\. ?/g, '<p class="li"><b>$1.</b>') // 「a. b. c.」式的分条
 
-    state.tokens = md.parse(head + list, { ...state.env, __insightsRendered: true })
+    let html = ''
+    notes.forEach((n, i) => {
+      if (n.old) return
+      const old: Note[] = []
+      for (let k = i + 1; notes[k]?.old; k++) old.push(notes[k])
+      const folded = old
+        .map((o) => `<details><summary>${esc(o.title)}</summary><div>${body(o)}</div></details>`)
+        .join('')
+      html +=
+        `<section class="note" id="${esc(n.id || `n${i + 1}`)}" v-pre><h2>${esc(n.title)}</h2>${body(n)}` +
+        `${folded && `<div class="old">${folded}</div>`}</section>\n`
+    })
+
+    const token = new state.Token('html_block', '', 0)
+    token.content = html
+    state.tokens = [token]
   })
+
+  // ```prompt 代码块：可以一键复制的提示词
+  const fence = md.renderer.rules.fence
+  md.renderer.rules.fence = (tokens: any[], i: number, ...rest: any[]) => {
+    if (tokens[i].info.trim() !== 'prompt') return fence(tokens, i, ...rest)
+    return `<div class="prompt"><p>${esc(tokens[i].content.trim())}</p><button class="btn" type="button" data-copy aria-live="polite">复制全文</button></div>\n`
+  }
 }
 
 export default defineConfig({
   lang: 'zh-CN',
-  title: 'my-cs-wiki',
+  title: '比特碎金笺',
   description: '我的计算机经验总结',
   base: '/',
+  appearance: false, // 明暗由主题自己管：默认关灯，右侧栏里可以开
 
-  themeConfig: {
-    nav: [
-      {
-        text: '心得',
-        items: [
-          { text: '科研', link: '/insights/research' },
-          { text: '项目', link: '/insights/project' },
-          { text: '与 AI 协作', link: '/insights/ai-collab' },
-        ],
-      },
-      { text: '动态', link: '/activity' },
-    ],
+  head: [
+    ['link', { rel: 'icon', href: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%227%22 width=%2226%22 height=%2219%22 rx=%224%22 fill=%22%23fea800%22/%3E%3C/svg%3E' }],
+    ['link', { rel: 'preload', href: '/fonts/serif.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
+    ['link', { rel: 'preload', href: '/fonts/sans.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
+    // 首帧之前就定下来：有没有脚本（脚本没加载成功就退回静态版式，不会卡在黑屏）、是不是直接去大字那一屏、灯是开是关
+    ['script', {}, `(function(c){c.add('js','dark');addEventListener('error',function(e){if(e.target.tagName==='SCRIPT')c.remove('js')},true);if(location.hash==='#home')c.add('skip');try{if(localStorage.getItem('wiki-light')==='on')c.remove('dark')}catch(e){}})(document.documentElement.classList)`],
+  ],
 
-    sidebar: [
-      {
-        text: '心得',
-        collapsed: false,
-        items: [
-          { text: '科研', link: '/insights/research' },
-          { text: '项目', link: '/insights/project' },
-          { text: '与 AI 协作', link: '/insights/ai-collab' },
-        ],
-      },
-      {
-        text: '动态',
-        items: [{ text: '贡献图表', link: '/activity' }],
-      },
-    ],
+  // 默认关灯：没有脚本时也是
+  transformHtml: (code) => code.replace('<html ', '<html class="dark" '),
 
-    outline: { label: '本页目录', level: [2, 3] },
-    docFooter: { prev: '上一篇', next: '下一篇' },
-    returnToTopLabel: '回到顶部',
-    sidebarMenuLabel: '目录',
-    darkModeSwitchLabel: '主题',
+  transformPageData(page) {
+    if (page.relativePath === 'index.md') page.titleTemplate = false
+    const notes = page.frontmatter.notes
+    if (Array.isArray(notes)) page.description = `${page.title}：${notes.filter((n: Note) => !n.old).map((n: Note) => n.title).join('、')}`
+  },
+
+  // 完整的思源字库（切成一百来片，浏览器只下载用得到的那几片），原样放进产物
+  buildEnd({ root, outDir }) {
+    for (const f of ['serif', 'sans']) {
+      const from = join(root, `../node_modules/@fontsource-variable/noto-${f}-sc`)
+      for (const x of ['index.css', 'files', 'LICENSE']) cpSync(join(from, x), join(outDir, 'fonts/rest', f, x), { recursive: true })
+    }
   },
 
   markdown: {
     config: (md) => {
       md.use(insightsNotesPlugin)
     },
+  },
+
+  vite: {
+    ssr: { noExternal: ['gsap', 'lenis'] },
   },
 })

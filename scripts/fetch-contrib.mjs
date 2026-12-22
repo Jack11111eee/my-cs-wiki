@@ -21,8 +21,8 @@
      node scripts/fetch-contrib.mjs
    跑完 git diff 看一眼，然后连同贡献图一起提交。
 
-   只写一份连续 N 天的原始数组，四张图的窗口和分层都由 ContribCharts.vue
-   自己推（slice(-90) / slice(-60) / 分层计数），不在这里预先切好。
+   只写一份连续 N 天的原始数组，几张图的窗口和分层都由 ContribCharts.vue
+   自己推，不在这里预先切好。
    ============================================================================ */
 
 import { execFileSync } from 'node:child_process'
@@ -163,8 +163,7 @@ function write(data, source) {
    ${source === 'graphql' ? '' : '（非 GraphQL：数字与 GraphQL 源可能有 1–3 的漂移，见脚本注释）'}
 
    days 是连续 ${data.days.length} 天的每日贡献数，从 ${data.start} 起。
-   四张图共用这一份：条形码取 slice(-90)、面积图取 slice(-60)、
-   漏斗按阈值分层，窗口起点都在 ContribCharts.vue 里推。 */
+   几张图共用这一份，窗口和分层都在 ContribCharts.vue 里推。 */
 export const CONTRIB = {
   login: '${LOGIN}',
   start: '${data.start}',

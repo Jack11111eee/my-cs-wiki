@@ -6,15 +6,17 @@
 
 ## 目录
 
-### 心得
+- [下载数据](docs/insights/data.md) —— 数据获取与下载
+- [做研究](docs/insights/research.md) —— 科研流程
+- [做项目](docs/insights/project.md) —— 项目构建流程、框架选型
+- [用好 Agent](docs/insights/agent.md) —— 与智能体沟通、任务编排
+- [动态](docs/activity.md) —— GitHub 贡献记录
 
-- [科研](docs/insights/research.md) —— 数据获取与下载、科研流程
-- [项目](docs/insights/project.md) —— 项目构建流程、框架选型
-- [与 AI 协作](docs/insights/ai-collab.md) —— 与智能体沟通、任务编排
+## 改内容
 
-### 动态
-
-- [贡献图表](docs/activity.md) —— GitHub contribution 的四种画法
+- 首页的文字在 `docs/index.md`，每条心得在 `docs/insights/*.md` 的 `notes` 里：`title` 短标题、`body` 正文、`old: true` 折叠在上一条下面、`id` 链接锚点（可不填）。也可以 `npm run admin` 打开本地后台改。
+- 模块的名字、说明和顺序在 `docs/.vitepress/theme/modules.js`。
+- 字体是思源宋体和思源黑体。`docs/public/fonts/` 里两份只裁了现有文章用到的字，先加载；新写的生字由完整字库按需补上，不用手动处理。
 
 ## 维护
 
@@ -30,7 +32,7 @@
 ③ 保留仓库里的快照，照常部署
 ```
 
-②的数字与①有 1–3 的漂移（归日口径不同，不是漏算），所以只在数据已经很旧时才用它。页面底部会标明本次用的是哪条路径。
+②的数字与①有 1–3 的漂移（归日口径不同，不是漏算），所以只在数据已经很旧时才用它。页面底部会标明数据是哪天抓的；用的是哪条路径写在 `contrib-data.js` 的 `source` 里。
 
 **手动更新**：
 

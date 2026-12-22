@@ -28,14 +28,57 @@ collections:
         label: 条目
         label_singular: 条目
         widget: list
-        field:
-          name: note
-          widget: text
+        summary: '{{fields.title}}'
+        fields:
+          - name: title
+            label: 短标题
+            widget: string
+          - name: body
+            label: 正文
+            widget: text
+            hint: 换行就是分段；支持 Markdown。用 ```prompt 和 ``` 包起来的一段会变成可一键复制的琥珀色卡片。
+          - name: old
+            label: 旧版（折叠在上一条下面）
+            widget: boolean
+            required: false
+            default: false
+          - name: id
+            label: 链接锚点（英文，可不填）
+            widget: string
+            required: false
 
   - name: site
     label: 站点
     icon: description
     files:
+      - name: home
+        label: 首页
+        file: docs/index.md
+        fields:
+          - name: title
+            label: 大字
+            widget: string
+          - name: say
+            label: 大字上面那句
+            widget: string
+          - name: why
+            label: 为什么写这个
+            widget: object
+            fields:
+              - name: title
+                label: 小标题
+                widget: string
+              - name: lead
+                label: 橙色画面上的一句话
+                widget: text
+                hint: 换行就是断行，每一行最好不超过 10 个字，三四行正好。
+              - name: body
+                label: 正文
+                widget: text
+                hint: 换行就是分段。链接写成 [文字](网址)。
+          - name: reel
+            label: 模块长卷的标题
+            widget: string
       - name: readme
         label: 索引（README）
         file: README.md
@@ -47,6 +90,9 @@ collections:
         label: 动态（贡献图表）
         file: docs/activity.md
         fields:
+          - name: title
+            label: 标题
+            widget: string
           - name: body
             label: 正文
             widget: markdown

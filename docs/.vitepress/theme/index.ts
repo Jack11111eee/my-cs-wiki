@@ -1,11 +1,9 @@
-import DefaultTheme from 'vitepress/theme'
 import Layout from './Layout.vue'
 import ContribCharts from './ContribCharts.vue'
 import './fonts.css'
-import './custom.css'
+import './style.css'
 
 export default {
-  extends: DefaultTheme,
   Layout,
   enhanceApp({ app }) {
     app.component('ContribCharts', ContribCharts)
