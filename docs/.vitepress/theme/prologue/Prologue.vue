@@ -10,9 +10,9 @@ const theatre = ref(null), stage = ref(null)
 const state = reactive({ shot: 'orbit', sun: 'day', covered: false, loading: false, muted: false, paused: false })
 const exit = ref('')
 const waiting = computed(() => atRest(state.shot))
-const idle = computed(() => state.shot === 'idle')
-const action = computed(() => state.paused ? '继续播放' : idle.value ? '点击出发' : '点击点火')
-const legend = computed(() => state.paused ? 'RESUME' : idle.value ? 'LAUNCH' : 'IGNITION')
+const started = computed(() => state.shot === 'idle' || state.shot === 'launch')
+const action = computed(() => state.paused ? '继续播放' : started.value ? '点击出发' : '点击点火')
+const legend = computed(() => state.paused ? 'RESUME' : started.value ? 'LAUNCH' : 'IGNITION')
 const lightLabel = computed(() => state.sun === 'day' ? '切换到夜晚' : '切换到白天')
 const audioLabel = computed(() => state.muted ? '开启声音' : '关闭声音')
 const pauseLabel = computed(() => state.paused ? '继续播放' : '暂停播放')
@@ -22,14 +22,14 @@ let player, closing
 function open() {
   const dialog = theatre.value
   if (dialog.open || !dialog.showModal) return
-  const { lenis, light, goTo } = useKit()
+  const { freezeScroll, light, goTo } = useKit()
   goTo(0, true)
   exit.value = ''
   state.paused = false
   state.shot = 'orbit'
   document.documentElement.classList.add('screening')
-  lenis?.stop()
-  light.paused = true
+  freezeScroll(true)
+  light.suspend?.(true)
   dialog.showModal()
   player = createPlayer(stage.value, withBase('/prologue/'), state, leave)
 }
@@ -41,18 +41,27 @@ function close() {
   if (!theatre.value?.open) return
   theatre.value.close()
   document.documentElement.classList.remove('screening')
-  const { lenis, light } = useKit()
-  light.paused = false
-  lenis?.start()
+  const { freezeScroll, light } = useKit()
+  light.suspend?.(false)
+  freezeScroll(false)
 }
 
 function leave(finished) {
   if (exit.value) return
   exit.value = finished ? 'arrived' : 'skipped'
   player?.stop()
-  useKit().light.paused = false
+  useKit().light.suspend?.(false)
   emit('reveal')
   closing = setTimeout(close, useKit().reduce ? 0 : finished ? 750 : 240)
+}
+
+// WebKit 鼠标点击后可能把焦点留在 dialog，只有这种情况才代为处理按键。
+function activate(event) {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  if (event.repeat) return event.preventDefault()
+  if (event.target !== theatre.value) return
+  event.preventDefault()
+  player?.advance()
 }
 
 onMounted(() => {
@@ -70,7 +79,7 @@ defineExpose({ open })
 <template>
   <dialog ref="theatre" class="alpine" aria-label="比特碎金笺 · 阿尔卑斯山开场影片"
     :data-shot="state.shot" :data-sun="state.sun" :class="[exit, { rolling: !waiting, paused: state.paused, loading: state.loading, covered: state.covered }]"
-    @cancel.prevent="leave(false)">
+    @keydown="activate" @cancel.prevent="leave(false)">
     <div ref="stage" class="alpine-screen" aria-hidden="true" />
     <div class="alpine-shade" />
     <button class="alpine-start" type="button" autofocus :aria-disabled="!waiting && !state.paused" :aria-label="waiting || state.paused ? action : status[state.shot]"
@@ -83,7 +92,7 @@ defineExpose({ open })
           </svg>
           <svg viewBox="0 0 24 24" fill="none" class="alpine-glyph" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
             <path v-if="state.paused" d="M7 4v16l13-8z"/>
-            <path v-else-if="idle" d="m5 5 7 7-7 7m8-14 7 7-7 7"/>
+            <path v-else-if="started" d="m5 5 7 7-7 7m8-14 7 7-7 7"/>
             <path v-else d="M12 2.4v9.4M6.5 5.7a8.6 8.6 0 1 0 11 0"/>
           </svg>
         </span>

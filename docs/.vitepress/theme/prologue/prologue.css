@@ -36,6 +36,10 @@ html.screening { overflow: hidden; }
 .alpine-signature, .alpine-controls { position: absolute; top: var(--top); display: flex; align-items: center; }
 .alpine-signature { left: max(var(--inset), env(safe-area-inset-left)); gap: 14px; height: 44px; }
 .alpine-signature svg { width: 52px; }
+.alpine[open]:not(.rolling) .alpine-signature g {
+  stroke-dasharray: 88; animation: alpine-draw 1.2s cubic-bezier(.28,.63,.14,1) both;
+}
+.alpine[open]:not(.rolling) .alpine-signature svg > :first-child { animation: alpine-sun 1s .12s ease-out backwards; }
 .alpine-signature div { font: 400 20px/1.15 var(--serif); letter-spacing: .16em; }
 .alpine-signature small { display: block; margin-top: 7px; font: 500 9px/1 Arial, sans-serif; letter-spacing: .52em; }
 .alpine-controls {
@@ -83,13 +87,15 @@ html.screening { overflow: hidden; }
 .alpine button.alpine-start:focus-visible { outline: none; }
 .alpine-start:focus-visible .alpine-dial::before { border: 2px solid var(--gold); box-shadow: 0 0 16px #ffc66a4f; }
 .alpine-start:active .alpine-dial { transform: scale(.92); }
+.alpine[data-shot="ignition"] .alpine-scale { transform: rotate(260deg); }
 .alpine[data-shot="idle"] .alpine-scale { transform: rotate(120deg); }
-.alpine[data-shot="idle"] .alpine-dial::before { border-color: var(--gold); background: rgb(255 174 64 / 24%); }
+.alpine[data-shot="launch"] .alpine-scale { transform: rotate(415deg); }
+.alpine:is([data-shot="idle"], [data-shot="launch"]) .alpine-dial::before { border-color: var(--gold); background: rgb(255 174 64 / 24%); }
 
 .alpine.rolling .alpine-caption, .alpine.rolling .alpine-signature,
 .alpine.rolling:not(.paused) .alpine-action { opacity: 0; transform: translateY(9px); }
 .alpine.rolling .alpine-shade { opacity: .28; }
-.alpine.rolling:not(.paused) .alpine-controls:not(:hover, :focus-within) { opacity: .65; }
+.alpine.rolling:not(.paused, .covered) .alpine-controls:not(:hover, :focus-within) { opacity: .68; }
 .alpine.rolling.covered:not(.paused) .alpine-controls { opacity: 0; }
 .alpine.rolling .alpine-dial::after, .alpine.paused .alpine-dial::after { animation: none; opacity: 0; }
 .alpine-loading { display: none; position: absolute; width: 52px; height: 2px; left: calc(50% - 26px); bottom: 12px; background: var(--gold); opacity: 0; pointer-events: none; }
@@ -98,12 +104,14 @@ html.screening { overflow: hidden; }
 .alpine.skipped { transition-duration: .22s; }
 @keyframes alpine-pulse { from { transform: scale(.96); opacity: .65; } 74%, to { transform: scale(1.65); opacity: 0; } }
 @keyframes alpine-wait { 0%, 100% { transform: scaleX(.1); opacity: 0; } 48% { transform: scaleX(1); opacity: 1; } }
+@keyframes alpine-draw { from { stroke-dashoffset: 88; } to { stroke-dashoffset: 0; } }
+@keyframes alpine-sun { from { opacity: 0; transform: translateY(7px); } }
 
 @media (hover: hover) {
   .alpine-controls button:hover { background: rgb(255 255 255 / 15%); }
   .alpine-controls .alpine-skip:hover { color: var(--gold); background: transparent; }
   .alpine-skip:hover svg { transform: translateX(4px); }
-  .alpine-action:hover .alpine-scale { transform: rotate(60deg); }
+  .alpine[data-shot="orbit"] .alpine-action:hover .alpine-scale { transform: rotate(60deg); }
   .alpine[data-shot="idle"] .alpine-action:hover .alpine-scale { transform: rotate(180deg); }
   .alpine-action:hover .alpine-dial::before { background: rgb(255 174 64 / 28%); }
 }
@@ -140,6 +148,15 @@ html.screening { overflow: hidden; }
   .alpine-place { font-size: clamp(27px, 6.4vh, 58px); }
   .alpine-action, .alpine-caption { gap: 9px; }
   .alpine-label { font-size: 15px; }
+}
+/* 极宽显示器和外折屏限制裁切，保留尾翼、车轮和前唇。 */
+@media (min-aspect-ratio: 12/5) {
+  .alpine-screen, .js[data-intro] body::after { max-width: 240dvh; margin: auto; }
+  .alpine-screen { mask-image: linear-gradient(90deg, transparent, #000 6% 94%, transparent); }
+}
+@media (max-aspect-ratio: 9/20) {
+  .alpine-screen, .js[data-intro] body::after { max-height: 222vw; margin: auto; }
+  .alpine-screen { mask-image: linear-gradient(transparent, #000 9% 91%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) {
   .alpine *, .alpine, .alpine-dial::after { animation: none !important; transition: none !important; }

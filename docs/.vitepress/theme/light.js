@@ -98,11 +98,19 @@ export function startLight(canvas, still) {
   state.redraw = () => draw(0)
   if (still) { requestAnimationFrame(() => draw(0)); return state }
   addEventListener('pointermove', (e) => { goal = e.clientX / innerWidth - 0.5 }, { passive: true })
+  let frame
   const loop = (t) => {
-    requestAnimationFrame(loop)
+    frame = requestAnimationFrame(loop)
     if (t - last < 30 || (state.strength === 0 && drawn === 0)) return
     last = t; draw(t)
   }
-  requestAnimationFrame(loop)
+  // 放映时停止窗影的帧循环，等片尾遮黑后再恢复。
+  state.suspend = (pause) => {
+    if (pause) {
+      cancelAnimationFrame(frame)
+      frame = null
+    } else if (frame == null) frame = requestAnimationFrame(loop)
+  }
+  state.suspend(false)
   return state
 }

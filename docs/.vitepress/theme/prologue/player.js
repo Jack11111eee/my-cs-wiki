@@ -8,9 +8,10 @@ export function createPlayer(stage, base, state, leave) {
   const sound = createSound()
   const events = new AbortController()
   const { signal } = events
-  const wide = matchMedia('(min-aspect-ratio: 7/5)')
+  const wide = matchMedia('(min-aspect-ratio: 3/2)')
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let active, visible, queued, timer
-  let hidden = document.hidden
+  let hidden = document.hidden, needsAudio = true
   const stopped = () => hidden || state.paused || signal.aborted
   const path = (shot) => base + (wide.matches ? 'wide' : 'tall') + '/' + state.sun + '/' + shot
 
@@ -43,13 +44,19 @@ export function createPlayer(stage, base, state, leave) {
 
   function sync() {
     if (!state.muted && active === visible && !stopped()) {
+      needsAudio = false
       sound.sync(state.shot, () => active.currentTime)
     }
   }
 
+  function quiet() {
+    needsAudio = true
+    sound.stop()
+  }
+
   function pause() {
     active?.pause()
-    sound.stop()
+    quiet()
     clearTimeout(timer)
   }
 
@@ -57,6 +64,7 @@ export function createPlayer(stage, base, state, leave) {
     if (stopped()) return
     const video = active
     if (video.error) return leave(false)
+    if (!video.paused && video.readyState >= 3) return
     buffer(true)
     video.play().catch((error) => {
       if (video !== active || signal.aborted || stopped()) return
@@ -98,14 +106,15 @@ export function createPlayer(stage, base, state, leave) {
     video.onwaiting = () => {
       if (video !== active || stopped()) return
       buffer(true)
-      if (visible === video) sound.stop()
+      // 两段待机和音轨的循环长度不同，视频回到首帧时不用重新启动声音。
+      if (visible === video && !atRest(shot)) quiet()
     }
     function show() {
       const last = visible
       visible = video
       // 昼夜切换沿用当前机位，轻轻叠化。运镜本身的切点则要干脆。
-      if (same && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        const fade = last.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, fill: 'forwards' })
+      if (same && !reduce.matches) {
+        const fade = last.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: 'forwards' })
         fade.onfinish = () => release(last)
       } else release(last)
       if (next[shot]) queued = prepare(next[shot])
@@ -117,7 +126,8 @@ export function createPlayer(stage, base, state, leave) {
       const firstFrame = video !== visible
       if (firstFrame) show()
       // 正常播放时点火已在 AudioContext 里紧接着排好了怠速。
-      if (!firstFrame || shot !== 'idle' || oldShot !== 'ignition' || performance.now() - cut > 100) sync()
+      const seamless = oldShot === 'ignition' && shot === 'idle' && performance.now() - cut < 100
+      if (needsAudio || (firstFrame && !seamless && !(same && atRest(shot)))) sync()
     }
     video.onended = () => {
       if (video !== active || signal.aborted) return
@@ -146,7 +156,7 @@ export function createPlayer(stage, base, state, leave) {
 
   function toggleSound() {
     state.muted = !state.muted
-    if (state.muted) sound.stop()
+    if (state.muted) quiet()
     else {
       sound.unlock()
       sync()
@@ -179,6 +189,8 @@ export function createPlayer(stage, base, state, leave) {
 
   document.addEventListener('visibilitychange', visibility, { signal })
   wide.addEventListener('change', () => cue(state.shot), { signal })
+  reduce.addEventListener('change', (e) => { if (e.matches) leave(false) }, { signal })
+  window.addEventListener('hashchange', () => { if (location.hash) leave(false) }, { signal })
   cue('orbit')
   return { advance, togglePause, toggleSound, toggleSun, stop, dispose }
 }
