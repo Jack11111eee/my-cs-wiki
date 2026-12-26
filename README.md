@@ -12,6 +12,13 @@
 - [用好 Agent](docs/insights/agent.md) —— 与智能体沟通、任务编排
 - [动态](docs/activity.md) —— GitHub 贡献记录
 
+## 本地看开场
+
+安装依赖后运行 `npm run docs:dev`，打开终端给出的地址。第一次点击画面启动引擎，等车灯亮起、镜头降到车头后，再点一次出发。右上角可以切换昼夜、静音、暂停或跳过。按 Esc 也能直接进入首页。
+
+- `/?intro=day` 看白天，`/?intro=night` 看夜景，`/#home` 直接阅读。首页的「重看开场」可以重新播放。
+- [镜头与播放器维护](docs/.vitepress/theme/prologue/README.md) · [制作与素材署名](docs/public/prologue/credits.html)
+
 ## 改内容
 
 - 首页的文字在 `docs/index.md`，每条心得在 `docs/insights/*.md` 的 `notes` 里：`title` 短标题、`body` 正文、`old: true` 折叠在上一条下面、`id` 链接锚点（可不填）。也可以 `npm run admin` 打开本地后台改。
