@@ -45,7 +45,8 @@ export function createPlayer(stage, base, state, leave) {
   function sync() {
     if (!state.muted && active === visible && !stopped()) {
       needsAudio = false
-      sound.sync(state.shot, () => active.currentTime)
+      const video = active
+      sound.sync(state.shot, () => video.currentTime)
     }
   }
 
@@ -126,7 +127,7 @@ export function createPlayer(stage, base, state, leave) {
       const firstFrame = video !== visible
       if (firstFrame) show()
       // 正常播放时点火已在 AudioContext 里紧接着排好了怠速。
-      const seamless = oldShot === 'ignition' && shot === 'idle' && performance.now() - cut < 100
+      const seamless = oldShot === 'ignition' && shot === 'idle' && sound.idleScheduled && performance.now() - cut < 100
       if (needsAudio || (firstFrame && !seamless && !(same && atRest(shot)))) sync()
     }
     video.onended = () => {
@@ -141,7 +142,7 @@ export function createPlayer(stage, base, state, leave) {
     if (signal.aborted) return
     if (state.paused) return togglePause()
     if (!atRest(state.shot)) return
-    if (!state.muted) sound.unlock()
+    if (!state.muted) sound.unlock(next[state.shot])
     cue(next[state.shot])
   }
 
@@ -149,7 +150,7 @@ export function createPlayer(stage, base, state, leave) {
     state.paused = !state.paused
     if (state.paused) pause()
     else {
-      if (!state.muted) sound.unlock()
+      if (!state.muted) sound.unlock(state.shot)
       play()
     }
   }
@@ -158,7 +159,7 @@ export function createPlayer(stage, base, state, leave) {
     state.muted = !state.muted
     if (state.muted) quiet()
     else {
-      sound.unlock()
+      sound.unlock(state.shot)
       sync()
     }
   }

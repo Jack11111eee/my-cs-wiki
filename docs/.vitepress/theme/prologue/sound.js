@@ -10,9 +10,9 @@ export function createSound() {
   const clips = new Map()
   const live = new Set()
   const abort = new AbortController()
-  let ctx, master, revision = 0
+  let ctx, master, revision = 0, idleScheduled = false
 
-  function unlock() {
+  function unlock(cue) {
     if (abort.signal.aborted || !window.AudioContext) return
     try {
       if (!ctx) {
@@ -22,6 +22,7 @@ export function createSound() {
         master.connect(ctx.destination)
       }
       if (ctx.state !== 'running') ctx.resume().catch(() => {})
+      if (cue && cue !== 'orbit') load(cue)
     } catch { /* 无音频设备时照常放映 */ }
   }
 
@@ -38,6 +39,7 @@ export function createSound() {
 
   function stop(fade = 0.065) {
     revision++
+    idleScheduled = false
     for (const { source, gain } of live) {
       const now = ctx.currentTime
       gain.cancelScheduledValues(now)
@@ -79,18 +81,25 @@ export function createSound() {
     }
     if (shot === 'orbit') return
     if (shot === 'ignition') {
-      const [start, loop] = await Promise.all([load('ignition'), load('idle')])
+      // 并行下载，但不让较长的怠速音轨拖慢点火。
+      const pending = load('idle')
+      const start = await load('ignition')
       if (id !== revision) return
       const now = ctx.currentTime, elapsed = seconds()
-      const remaining = (start?.duration ?? 2.6) - elapsed
+      const join = now + (start?.duration ?? 2.6) - elapsed
       play(start, false, now, elapsed)
-      // 两段音轨已在同一采样点切开，按解码长度调度，避免计时器延迟造成断音。
-      play(loop, true, now + Math.max(0, remaining), Math.max(0, -remaining))
+      const loop = await pending
+      if (id !== revision) return
+      // 两段音轨按采样点衔接。下载太迟时，下一镜会直接按播放进度接手。
+      play(loop, true, Math.max(join, ctx.currentTime), Math.max(0, ctx.currentTime - join))
+      idleScheduled = !!loop
       load('launch')
       return
     }
     const clip = await load(shot)
-    if (id === revision) play(clip, shot === 'idle', ctx.currentTime, seconds(), 0.025)
+    if (id !== revision) return
+    play(clip, shot === 'idle', ctx.currentTime, seconds(), 0.025)
+    if (shot === 'idle') load('launch')
   }
 
   function dispose() {
@@ -100,5 +109,5 @@ export function createSound() {
     ctx?.close().catch(() => {})
   }
 
-  return { unlock, sync, stop, dispose }
+  return { unlock, sync, stop, dispose, get idleScheduled() { return idleScheduled } }
 }
