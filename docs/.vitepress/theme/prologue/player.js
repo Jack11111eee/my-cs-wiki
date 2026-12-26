@@ -3,9 +3,25 @@ import { createSound } from './sound.js'
 const next = { orbit: 'ignition', ignition: 'idle', idle: 'launch' }
 export const atRest = (shot) => shot === 'orbit' || shot === 'idle'
 
+// 只看本页已下载的资源，不额外测速。部分浏览器不报告网速，或沿用很久前的估计。
+function preferCompact(fallback) {
+  if (navigator.connection?.saveData) return true
+  let fastest = 0
+  for (const r of performance.getEntriesByType('resource')) {
+    if (!r.name.startsWith(location.origin + '/') || !r.responseStart || r.transferSize < 32768) continue
+    const mbps = r.encodedBodySize * .008 / Math.max(1, r.responseEnd - r.responseStart)
+    fastest = Math.max(fastest, mbps)
+  }
+  if (fastest > 7) return false
+  if (fastest > 0 && fastest < 3.5) return true
+  return fallback
+}
+
 // 等待下一段解码时保留上一帧。浏览器只需要播放一条静音视频，音效跟随播放时间。
 export function createPlayer(stage, base, state, leave) {
-  const sound = createSound()
+  const smallPoster = document.documentElement.hasAttribute('data-compact-intro')
+  const compact = preferCompact(smallPoster)
+  const sound = createSound(compact)
   const events = new AbortController()
   const { signal } = events
   const wide = matchMedia('(min-aspect-ratio: 3/2)')
@@ -13,7 +29,11 @@ export function createPlayer(stage, base, state, leave) {
   let active, visible, queued, timer
   let hidden = document.hidden, needsAudio = true
   const stopped = () => hidden || state.paused || signal.aborted
-  const path = (shot) => base + (wide.matches ? 'wide' : 'tall') + '/' + state.sun + '/' + shot
+  function path(shot) {
+    // 海报始终复用首屏请求，实际视频按测得的速度选一套。
+    const small = shot === 'poster' ? smallPoster : compact
+    return base + (small ? 'compact/' : '') + (wide.matches ? 'wide/' : 'tall/') + state.sun + '/' + shot
+  }
 
   function prepare(shot) {
     const video = document.createElement('video')
@@ -29,7 +49,7 @@ export function createPlayer(stage, base, state, leave) {
   function release(video) {
     if (!video) return
     video.onplaying = video.onended = video.onerror = video.onwaiting = null
-    video.onloadedmetadata = video.onseeked = video.ontimeupdate = null
+    video.onloadedmetadata = video.onseeked = video.ontimeupdate = video.onprogress = null
     video.pause()
     video.removeAttribute('src')
     video.load()
@@ -118,7 +138,21 @@ export function createPlayer(stage, base, state, leave) {
         const fade = last.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: 'forwards' })
         fade.onfinish = () => release(last)
       } else release(last)
-      if (next[shot]) queued = prepare(next[shot])
+      if (next[shot]) {
+        // 先保证当前镜头有缓冲，再安排下一段。限速时避免视频和音轨同时抢带宽。
+        const prepareNext = () => {
+          if (video !== active || stopped()) return
+          const ranges = video.buffered
+          const short = shot === 'ignition'
+          if (video.currentTime < (short ? 1.9 : 1.25) &&
+              (!ranges.length || ranges.end(0) < (short ? video.duration - .1 : 1.6))) return
+          video.onprogress = video.ontimeupdate = null
+          queued = prepare(next[shot])
+          if (shot === 'idle' && !state.muted) sound.preloadLaunch()
+        }
+        video.onprogress = video.ontimeupdate = prepareNext
+        prepareNext()
+      }
     }
     video.onplaying = () => {
       if (video !== active) return
@@ -135,7 +169,10 @@ export function createPlayer(stage, base, state, leave) {
       if (shot === 'launch') leave(true)
       else if (shot === 'ignition') cue('idle')
     }
-    play()
+    if (compact && !visible && shot === 'orbit' && document.fonts?.status === 'loading') {
+      buffer(true)
+      document.fonts.ready.then(() => { if (video === active) play() })
+    } else play()
   }
 
   function prime() {

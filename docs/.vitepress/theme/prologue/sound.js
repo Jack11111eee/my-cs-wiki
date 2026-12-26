@@ -2,11 +2,17 @@ import wind from './audio/wind.mp3'
 import ignition from './audio/ignition.mp3'
 import idle from './audio/idle.mp3'
 import launch from './audio/launch.mp3'
+import windLite from './audio/compact/wind.mp3'
+import ignitionLite from './audio/compact/ignition.mp3'
+import idleLite from './audio/compact/idle.mp3'
+import launchLite from './audio/compact/launch.mp3'
 
-const tracks = { wind, ignition, idle, launch }
+const original = { wind, ignition, idle, launch }
+const small = { wind: windLite, ignition: ignitionLite, idle: idleLite, launch: launchLite }
 
 // 只在用户手势里唤醒音频设备。网络慢时按画面当前的时间切入，声音永远不阻塞镜头。
-export function createSound() {
+export function createSound(compact) {
+  const tracks = compact ? small : original
   const clips = new Map()
   const live = new Set()
   const abort = new AbortController()
@@ -49,7 +55,7 @@ export function createSound() {
 
   function load(name) {
     if (!clips.has(name)) {
-      const clip = fetch(tracks[name], { signal: abort.signal })
+      const clip = fetch(tracks[name], { signal: abort.signal, priority: name === 'ignition' ? 'high' : 'low' })
         .then((r) => r.ok ? r.arrayBuffer() : null)
         .then((bytes) => bytes && ctx.decodeAudioData(bytes))
         .catch(() => null)
@@ -95,32 +101,35 @@ export function createSound() {
     stop()
     if (!ctx || abort.signal.aborted) return
     const id = revision
-    if (shot !== 'launch') {
+    function ambience() {
       load('wind').then((clip) => {
         if (id === revision) play(clip, true, ctx.currentTime, ctx.currentTime, 0.2)
       })
     }
-    if (shot === 'orbit') return
+    if (shot === 'orbit') return ambience()
     if (shot === 'ignition') {
-      // 并行下载，但不让较长的怠速音轨拖慢点火。
-      const pending = load('idle')
+      // 让点火声先抵达，避免短镜头里同时下载全部音轨。
       const start = await load('ignition')
       if (id !== revision) return
       const now = ctx.currentTime, elapsed = seconds()
       const join = now + (start?.duration ?? 2.6) - elapsed
       play(start, false, now, elapsed)
-      const loop = await pending
+      const loop = await load('idle')
       if (id !== revision) return
       // 两段音轨按采样点衔接。下载太迟时，下一镜会直接按播放进度接手。
       play(loop, true, Math.max(join, ctx.currentTime), Math.max(0, ctx.currentTime - join))
       idleScheduled = !!loop
-      load('launch')
+      ambience()
       return
     }
     const clip = await load(shot)
     if (id !== revision) return
     play(clip, shot === 'idle', ctx.currentTime, seconds(), 0.025)
-    if (shot === 'idle') load('launch')
+    if (shot === 'idle') ambience()
+  }
+
+  function preloadLaunch() {
+    if (ctx && !abort.signal.aborted) load('launch')
   }
 
   function dispose() {
@@ -130,5 +139,5 @@ export function createSound() {
     ctx?.close().catch(() => {})
   }
 
-  return { unlock, sync, stop, dispose, get idleScheduled() { return idleScheduled } }
+  return { unlock, sync, stop, dispose, preloadLaunch, get idleScheduled() { return idleScheduled } }
 }
