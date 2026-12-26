@@ -78,18 +78,19 @@ export default defineConfig({
         if (e.target.tagName === 'SCRIPT') c.remove('js')
       }, true)
       try { if (localStorage.getItem('wiki-light') === 'on') c.remove('dark') } catch {}
-      // 预估海报尺寸。本机和热缓存通常在网络估计值更新之前就已返回。
+      // 首屏先看 HTML 本身的传输。冷启动可能让首字节变迟，浏览器的网速估计也可能过时。
       const net = navigator.connection
       const nav = performance.getEntriesByType('navigation')[0]
-      const compact = net?.saveData || (net?.downlink > 0 && net.downlink < 9 && nav?.responseStart >= 20) ||
-        ['slow-2g', '2g', '3g'].includes(net?.effectiveType)
+      const fast = nav?.responseEnd > 0 && nav.encodedBodySize > 1000 * Math.max(1, nav.responseEnd - nav.responseStart)
+      const slow = net?.downlink > 0 && net.downlink < 9 && nav && nav.responseStart - nav.requestStart >= 20
+      const compact = net?.saveData || (!fast && (slow || ['slow-2g', '2g', '3g'].includes(net?.effectiveType)))
       if (compact) root.dataset.compactIntro = ''
       if (!['/', '/index.html'].includes(location.pathname) || location.hash ||
           matchMedia('(prefers-reduced-motion: reduce)').matches || net?.saveData ||
           nav?.type === 'back_forward' ||
           !window.HTMLDialogElement) return
       const sun = new URLSearchParams(location.search).get('intro') === 'night' ? 'night' : 'day'
-      const shape = matchMedia('(min-aspect-ratio: 3/2)').matches ? 'wide' : 'tall'
+      const shape = matchMedia('(min-aspect-ratio: 5/4)').matches ? 'wide' : 'tall'
       root.dataset.intro = sun
       const base = compact ? '/prologue/compact/' : '/prologue/'
       root.style.setProperty('--alpine-poster', 'url(' + base + shape + '/' + sun + '/poster.webp)')

@@ -6,14 +6,19 @@ export const atRest = (shot) => shot === 'orbit' || shot === 'idle'
 // 只看本页已下载的资源，不额外测速。部分浏览器不报告网速，或沿用很久前的估计。
 function preferCompact(fallback) {
   if (navigator.connection?.saveData) return true
-  let fastest = 0
+  let fastest = 0, bytes = 0, first = Infinity, last = 0
   for (const r of performance.getEntriesByType('resource')) {
     if (!r.name.startsWith(location.origin + '/') || !r.responseStart || r.transferSize < 32768) continue
     const mbps = r.encodedBodySize * .008 / Math.max(1, r.responseEnd - r.responseStart)
     fastest = Math.max(fastest, mbps)
+    bytes += r.encodedBodySize
+    first = Math.min(first, r.responseStart)
+    last = Math.max(last, r.responseEnd)
   }
-  if (fastest > 7) return false
-  if (fastest > 0 && fastest < 3.5) return true
+  // 字体和脚本常常并行传输，单个请求只分到一部分带宽。
+  const throughput = Math.max(fastest, bytes * .008 / Math.max(1, last - first))
+  if (throughput > 7) return false
+  if (throughput > 0 && throughput < 3.5) return true
   return fallback
 }
 
@@ -24,6 +29,8 @@ export function createPlayer(stage, base, state, leave) {
   const sound = createSound(compact)
   const events = new AbortController()
   const { signal } = events
+  // 环拍留有足够的横向空间，横放的平板可直接用宽幅画面。首屏海报见 config.mts。
+  const wideOrbit = matchMedia('(min-aspect-ratio: 5/4)')
   const wide = matchMedia('(min-aspect-ratio: 3/2)')
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let active, visible, queued, timer
@@ -32,7 +39,8 @@ export function createPlayer(stage, base, state, leave) {
   function path(shot) {
     // 海报始终复用首屏请求，实际视频按测得的速度选一套。
     const small = shot === 'poster' ? smallPoster : compact
-    return base + (small ? 'compact/' : '') + (wide.matches ? 'wide/' : 'tall/') + state.sun + '/' + shot
+    const framing = shot === 'orbit' || shot === 'poster' ? wideOrbit : wide
+    return base + (small ? 'compact/' : '') + (framing.matches ? 'wide/' : 'tall/') + state.sun + '/' + shot
   }
 
   function prepare(shot) {
@@ -229,6 +237,16 @@ export function createPlayer(stage, base, state, leave) {
     else play()
   }
 
+  function reframe() {
+    // 同一次转屏可能越过两处分界。只替换画幅确实发生变化的镜头。
+    if (!active.src.endsWith(path(state.shot) + '.mp4')) return cue(state.shot)
+    if (queued && !queued.src.endsWith(path(queued.dataset.shot) + '.mp4')) {
+      const shot = queued.dataset.shot
+      release(queued)
+      queued = prepare(shot)
+    }
+  }
+
   function stop() {
     events.abort()
     pause()
@@ -242,7 +260,8 @@ export function createPlayer(stage, base, state, leave) {
   }
 
   document.addEventListener('visibilitychange', visibility, { signal })
-  wide.addEventListener('change', () => cue(state.shot), { signal })
+  wideOrbit.addEventListener('change', reframe, { signal })
+  wide.addEventListener('change', reframe, { signal })
   reduce.addEventListener('change', (e) => { if (e.matches) leave(false) }, { signal })
   window.addEventListener('hashchange', () => { if (location.hash) leave(false) }, { signal })
   cue('orbit')
