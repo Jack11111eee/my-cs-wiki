@@ -83,7 +83,7 @@ defineExpose({ open })
     <div ref="stage" class="alpine-screen" aria-hidden="true" />
     <div class="alpine-shade" />
     <button class="alpine-start" type="button" autofocus :aria-disabled="!waiting && !state.paused" :aria-label="waiting || state.paused ? action : status[state.shot]"
-      @click="player?.advance()">
+      @pointerdown.left="player?.prime()" @click="player?.advance()">
       <span class="alpine-action">
         <span class="alpine-dial" aria-hidden="true">
           <svg viewBox="0 0 80 80" fill="none" class="alpine-scale">

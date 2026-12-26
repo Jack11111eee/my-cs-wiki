@@ -138,6 +138,10 @@ export function createPlayer(stage, base, state, leave) {
     play()
   }
 
+  function prime() {
+    if (!stopped() && !state.muted && state.shot === 'orbit') sound.unlock('ignition')
+  }
+
   function advance() {
     if (signal.aborted) return
     if (state.paused) return togglePause()
@@ -193,5 +197,5 @@ export function createPlayer(stage, base, state, leave) {
   reduce.addEventListener('change', (e) => { if (e.matches) leave(false) }, { signal })
   window.addEventListener('hashchange', () => { if (location.hash) leave(false) }, { signal })
   cue('orbit')
-  return { advance, togglePause, toggleSound, toggleSun, stop, dispose }
+  return { prime, advance, togglePause, toggleSound, toggleSun, stop, dispose }
 }

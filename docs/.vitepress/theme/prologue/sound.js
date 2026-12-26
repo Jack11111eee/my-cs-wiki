@@ -10,17 +10,38 @@ export function createSound() {
   const clips = new Map()
   const live = new Set()
   const abort = new AbortController()
-  let ctx, master, revision = 0, idleScheduled = false
+  let ctx, master, output, revision = 0, idleScheduled = false
+
+  function connect(context) {
+    ctx = context
+    master = ctx.createGain()
+    master.gain.value = 0.74
+    master.connect(ctx.destination)
+  }
+
+  function open() {
+    // 某些浏览器首次同步打开音频设备会卡住画面。先建立静音时钟，
+    // 再异步接到系统默认输出。既不枚举设备，也不请求麦克风。
+    if (AudioContext.prototype.setSinkId) {
+      try {
+        const clock = new AudioContext({ sampleRate: 48000, sinkId: { type: 'none' } })
+        connect(clock)
+        if (clock.sinkId?.type === 'none') {
+          output = clock.setSinkId('').catch(() => {
+            clock.close().catch(() => {})
+            if (!abort.signal.aborted) connect(new AudioContext())
+          }).catch(() => {})
+        }
+        return
+      } catch { /* 不支持静音时钟时直接接默认输出 */ }
+    }
+    connect(new AudioContext())
+  }
 
   function unlock(cue) {
     if (abort.signal.aborted || !window.AudioContext) return
     try {
-      if (!ctx) {
-        ctx = new AudioContext()
-        master = ctx.createGain()
-        master.gain.value = 0.74
-        master.connect(ctx.destination)
-      }
+      if (!ctx) open()
       if (ctx.state !== 'running') ctx.resume().catch(() => {})
       if (cue && cue !== 'orbit') load(cue)
     } catch { /* 无音频设备时照常放映 */ }
@@ -32,7 +53,7 @@ export function createSound() {
         .then((r) => r.ok ? r.arrayBuffer() : null)
         .then((bytes) => bytes && ctx.decodeAudioData(bytes))
         .catch(() => null)
-      clips.set(name, clip)
+      clips.set(name, Promise.all([clip, output]).then(([decoded]) => decoded))
     }
     return clips.get(name)
   }
