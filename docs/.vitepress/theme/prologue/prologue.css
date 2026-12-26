@@ -16,6 +16,7 @@ html.screening { overflow: hidden; }
   -webkit-tap-highlight-color: transparent;
 }
 .alpine::backdrop { background: transparent; }
+.alpine:not([open]) { display: none; }
 .alpine-screen, .alpine-shade, .alpine-screen video, .alpine-start { position: absolute; inset: 0; width: 100%; height: 100%; }
 .alpine-screen video { object-fit: cover; pointer-events: none; }
 .alpine-shade {
@@ -70,7 +71,7 @@ html.screening { overflow: hidden; }
   display: flex; flex-direction: row-reverse; align-items: center; gap: 18px; pointer-events: auto;
 }
 .alpine-dial {
-  position: relative; display: grid; place-items: center;
+  position: relative; isolation: isolate; display: grid; place-items: center;
   width: clamp(60px, min(10.7vh, 6.4vw), 98px); aspect-ratio: 1;
 }
 .alpine-dial::before, .alpine-dial::after {

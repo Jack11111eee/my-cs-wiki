@@ -11,7 +11,7 @@ const state = reactive({ shot: 'orbit', sun: 'day', covered: false, loading: fal
 const exit = ref('')
 const waiting = computed(() => atRest(state.shot))
 const started = computed(() => state.shot === 'idle' || state.shot === 'launch')
-const action = computed(() => state.paused ? '继续播放' : started.value ? '点击出发' : '点击点火')
+const action = computed(() => state.paused ? '继续播放' : started.value ? '加速出发' : '启动引擎')
 const legend = computed(() => state.paused ? 'RESUME' : started.value ? 'LAUNCH' : 'IGNITION')
 const lightLabel = computed(() => state.sun === 'day' ? '切换到夜晚' : '切换到白天')
 const audioLabel = computed(() => state.muted ? '开启声音' : '关闭声音')
