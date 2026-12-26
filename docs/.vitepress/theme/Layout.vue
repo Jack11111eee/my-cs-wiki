@@ -21,7 +21,7 @@ const view = computed(() => {
 const here = computed(() => '/' + page.value.relativePath.replace(/(index)?\.md$/, ''))
 const isHere = (link) => (here.value === link && !page.value.isNotFound ? 'page' : undefined)
 
-const dark = ref(true)
+const dark = ref(true), homeTheme = ref(0)
 provide('dark', dark)
 
 onMounted(() => {
@@ -97,6 +97,7 @@ onMounted(() => {
     light.dark = +v
     light.redraw?.()
     dark.value = v
+    homeTheme.value++  // 只在手动切换明暗时重算首页配色，首次恢复偏好时保留影片
   })
 
   /* ---------- 换页：旧页一条条刷成白纸，新页再一条条刷出来 ---------- */
@@ -130,7 +131,7 @@ onMounted(() => {
     setMenu(false)
     if (a.hash !== location.hash) history.pushState({}, '', a.href)
     const to = a.hash && document.getElementById(decodeURIComponent(a.hash.slice(1)))
-    goTo(a.hash === '#home' ? hero.top?.() ?? 0 : to ? to.getBoundingClientRect().top + scrollY : 0)
+    goTo(to ? to.getBoundingClientRect().top + scrollY : 0)
   })
 
   /* ---------- 复制提示词 ---------- */
@@ -168,7 +169,7 @@ onMounted(() => {
       <button class="lamp" type="button">{{ dark ? '开灯' : '关灯' }}</button>
     </nav>
     <div class="wipe" aria-hidden="true"><i v-for="n in 10" :key="n" /></div>
-    <component :is="view" :key="page.relativePath + (view === Home ? dark : '')" />
+    <component :is="view" :key="page.relativePath + (view === Home ? homeTheme : '')" />
     <SiteFooter />
   </div>
 </template>

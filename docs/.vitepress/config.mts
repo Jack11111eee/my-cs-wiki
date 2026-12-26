@@ -70,8 +70,31 @@ export default defineConfig({
     ['link', { rel: 'icon', href: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%227%22 width=%2226%22 height=%2219%22 rx=%224%22 fill=%22%23fea800%22/%3E%3C/svg%3E' }],
     ['link', { rel: 'preload', href: '/fonts/serif.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
     ['link', { rel: 'preload', href: '/fonts/sans.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
-    // 首帧之前就定下来：有没有脚本（脚本没加载成功就退回静态版式，不会卡在黑屏）、是不是直接去大字那一屏、灯是开是关
-    ['script', {}, `(function(c){c.add('js','dark');addEventListener('error',function(e){if(e.target.tagName==='SCRIPT')c.remove('js')},true);if(location.hash==='#home')c.add('skip');try{if(localStorage.getItem('wiki-light')==='on')c.remove('dark')}catch(e){}})(document.documentElement.classList)`],
+    // 首页首屏先用影片同机位的海报。站内回跳、历史恢复和阅读偏好都不下载影片。
+    ['script', {}, `(function (root) {
+      const c = root.classList
+      c.add('js', 'dark')
+      addEventListener('error', e => {
+        if (e.target.tagName === 'SCRIPT') c.remove('js')
+      }, true)
+      try { if (localStorage.getItem('wiki-light') === 'on') c.remove('dark') } catch {}
+      // 预估海报尺寸。本机和热缓存通常在网络估计值更新之前就已返回。
+      const net = navigator.connection
+      const nav = performance.getEntriesByType('navigation')[0]
+      const compact = net?.saveData || (net?.downlink > 0 && net.downlink < 9 && nav?.responseStart >= 20) ||
+        ['slow-2g', '2g', '3g'].includes(net?.effectiveType)
+      if (compact) root.dataset.compactIntro = ''
+      if (!['/', '/index.html'].includes(location.pathname) || location.hash ||
+          matchMedia('(prefers-reduced-motion: reduce)').matches || net?.saveData ||
+          nav?.type === 'back_forward' ||
+          !window.HTMLDialogElement) return
+      const sun = new URLSearchParams(location.search).get('intro') === 'night' ? 'night' : 'day'
+      const shape = matchMedia('(min-aspect-ratio: 3/2)').matches ? 'wide' : 'tall'
+      root.dataset.intro = sun
+      const base = compact ? '/prologue/compact/' : '/prologue/'
+      root.style.setProperty('--alpine-poster', 'url(' + base + shape + '/' + sun + '/poster.webp)')
+      setTimeout(() => { delete root.dataset.intro }, 8000)
+    })(document.documentElement)`],
   ],
 
   // 默认关灯：没有脚本时也是

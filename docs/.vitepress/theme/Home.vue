@@ -1,8 +1,7 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
-import wide from './img/tablet.webp'
-import tall from './img/tablet-portrait.webp'
+import Prologue from './prologue/Prologue.vue'
 import { MODULES } from './modules.js'
 import { data as noteCounts } from './notes.data.js'
 import { $, $$, SHADE, ScrollTrigger, gsap, hero, refresh, useKit } from './motion.js'
@@ -19,32 +18,24 @@ const paras = computed(() => fm.value.why.body.split('\n').filter((l) => l.trim(
   return out
 }))
 
-/* 开场的平板图，单位是毫米：屏幕 213×160，图片覆盖的范围和屏幕中心的位置都按渲染时的相机写死 */
-const SHOT = {
-  wide: { w: 430, h: 270.12, top: 115.06, sw: 213, sh: 160 },
-  tall: { w: 330, h: 335.05, top: 145.52, sw: 160, sh: 213 },
-}
-const ZOOM = 74 // 开场时间线走到这里，平板正好铺满
+const prologue = ref(null)
+let ctx, off, appear
 
-let ctx, off
 onMounted(() => {
-  const root = document.documentElement
-  const { reduce, light, lenis, goTo } = useKit()
-  if (location.hash === '#home') root.classList.add('skip')
-  ctx = gsap.context(() => { off = run({ root, reduce, light, lenis, goTo }) })
+  ctx = gsap.context(() => { off = run(useKit()) })
 })
 onBeforeUnmount(() => {
   off?.()
   ctx?.revert()
-  ctx = hero.top = hero.reading = null
-  document.documentElement.classList.remove('skip', 'hold')
-  $$('.bar > *').forEach((el) => el.classList.remove('on-dark', 'on-bright'))
+  ctx = appear = hero.reading = null
+  $$('.bar > *').forEach((el) => el.classList.remove('on-bright'))
 })
 
-function run({ root, reduce, light, lenis, goTo }) {
+function run({ reduce, light, goTo }) {
+  const root = document.documentElement
   const css = getComputedStyle(root)
-  const [paper, mid, warm, amber] = ['--paper', '--mid', '--warm', '--amber'].map((v) => css.getPropertyValue(v).trim())
-  const open = $('.open'), zone = $('.amber'), stage = $('.stage'), sheet = $('.sheet'), layout = $('.layout'), card = $('.card'), slot = $('.lead-slot'), lead = $('.lead')
+  const [paper, warm, amber] = ['--paper', '--warm', '--amber'].map((v) => css.getPropertyValue(v).trim())
+  const zone = $('.amber'), stage = $('.stage'), sheet = $('.sheet'), layout = $('.layout'), card = $('.card'), slot = $('.lead-slot'), lead = $('.lead')
   const chars = $$('.ch', lead), marks = $$('.bar > *'), reel = $('.reel'), track = $('.track')
   const tint = (cls, fn) => marks.forEach((el) => el.classList.toggle(cls, fn(el)))
   light.tilt = 0
@@ -93,85 +84,24 @@ function run({ root, reduce, light, lenis, goTo }) {
     return () => removeEventListener('resize', again)
   }
 
-  /* ---------- 开场：黑暗里立着一块发光的平板，迎面放大到铺满，大字再一条条刷出来 ----------
-     图上屏幕那块是透明的，底下垫一层真的色块，颜色随滚动从琥珀变回米白 */
-  const rig = $('.rig'), screen = $('.screen'), black = $('.black'), canvas = $('#light')
-  const cam = { z: 0, rx: 0, ry: 0 }
-  let k0 = 1, spots = []                               // spots：站名和按钮各看各的，中心还没被屏幕盖住就用浅色
-  const size = () => {
-    spots = marks.map((el) => { const r = el.getBoundingClientRect(); return [el, r.left + r.width / 2, r.top + r.height / 2] })
-    const W = innerWidth, H = $('.view').clientHeight, land = matchMedia('(orientation: landscape)').matches, s = land ? SHOT.wide : SHOT.tall
-    const sw = land ? Math.min(W * 0.46, H * 0.6 * s.sw / s.sh) : Math.min(W * 0.56, H * 0.5 * s.sw / s.sh)
-    const K = Math.max(W / sw, H / (sw * s.sh / s.sw)) * 1.06, u = sw * K / s.sw
-    k0 = 1 / K
-    Object.assign(rig.style, { width: s.w * u + 'px', height: s.h * u + 'px', left: W / 2 - s.w * u / 2 + 'px', top: H / 2 - s.top * u + 'px', transformOrigin: `50% ${s.top * u}px` })
-    Object.assign(screen.style, { width: (s.sw + 1) * u + 'px', height: (s.sh + 1) * u + 'px', top: (s.top - s.sh / 2 - 0.5) * u + 'px', borderRadius: 3.4 * u + 'px' })
-    pose()
-  }
-  const pose = () => {
-    const far = 1 - cam.z
-    gsap.set(rig, { scale: k0 ** far, rotationX: far * cam.rx, rotationY: far * cam.ry, transformPerspective: 1600 })
-    const s = screen.getBoundingClientRect()
-    for (const [el, x, y] of spots) {
-      const outside = x < s.left || x > s.right || y < s.top
-      el.classList.toggle('on-dark', cam.z < 1 && outside)
-      el.classList.toggle('on-bright', cam.z < 0.93 && !outside)
-    }
-  }
-  const rx = gsap.quickTo(cam, 'rx', { duration: 0.9, ease: 'power3.out', onUpdate: () => cam.z < 1 && pose() })
-  const ry = gsap.quickTo(cam, 'ry', { duration: 0.9, ease: 'power3.out' })
-  const look = (e) => { ry((e.clientX / innerWidth - 0.5) * 7); rx((0.5 - e.clientY / innerHeight) * 5) }
-  addEventListener('pointermove', look, { passive: true })
-
+  // 车底遮住画面时亮起站名，直接从站内回首页则正常展示。
   const title = $('.hero h1'), typed = $('.typed'), todo = $('.todo'), line = fm.value.say, t = { n: 0 }
   const type = () => { typed.textContent = line.slice(0, Math.round(t.n)); todo.textContent = line.slice(Math.round(t.n)) }
   type()
-  const appear = gsap.timeline({ paused: true })
+  appear = gsap.timeline({ paused: true })
     .add(refresh(title, { n: 9, duration: 1.25 }), 0.05)
     .fromTo('.hero .cur', { opacity: 0 }, { opacity: 1, duration: 0.01 }, 0.75)
     .to(t, { n: line.length, duration: 1.3, ease: 'none', onUpdate: type }, 0.85)
     .to('.hero .cur', { opacity: 0, duration: 0.01, repeat: 5, yoyo: true, repeatDelay: 0.42 }, 2.6)
-  appear.pause(0)
-
-  const intro = gsap.timeline({ defaults: { ease: 'none' } })
-    .fromTo(cam, { z: 0 }, { z: 1, duration: ZOOM, ease: 'sine.inOut', onUpdate: pose }, 0)
-    .fromTo(screen, { backgroundColor: amber }, { backgroundColor: mid, duration: 18, ease: 'sine.in' }, 36)
-    .to(screen, { backgroundColor: paper, duration: 16, ease: 'sine.out' }, 54)
-    .fromTo(light, { strength: 0 }, { strength: SHADE.home, duration: 18 }, 56)
-    .set(black, { autoAlpha: 0 }, ZOOM)
-    .to({}, { duration: 100 - ZOOM }, ZOOM)
-  if (canvas) intro.set(canvas, { zIndex: -1 }, ZOOM)                     // 没有 WebGL 时画布已经撤掉
+  if (!root.classList.contains('screening')) appear.progress(1)
 
   /* ---------- 长卷：竖着滚，模块横着走 ---------- */
   const dist = () => Math.max(0, track.scrollWidth - innerWidth)
   const lay = () => { reel.style.height = `calc(100svh + ${dist()}px)` }
-  const refit = () => { size(); measure(); lay(); zone.style.height = m.over ? `calc(340vh + ${m.over}px)` : '' }
+  const refit = () => { measure(); lay(); zone.style.height = m.over ? `calc(340vh + ${m.over}px)` : '' }
   refit()
   ScrollTrigger.addEventListener('refreshInit', refit)
 
-  /* ---------- 卡扣：那句话打完之前，页面到大字这一屏为止 ----------
-     不拦滚轮和手指，而是先把下面的内容收起来，所以滚轮、触屏、键盘、拖滚动条都一样过不去。
-     人一动手才扣上：后退、刷新时浏览器要把页面放回原来的位置，不能挡。
-     打完时手还在滑的话，等这一下停了再松开（最多多等 0.8 秒），不然一松开就冲过去了 */
-  const SAID = 2.2
-  let free = false, held = false, moved = 0
-  const latch = (e) => {
-    if (e) moved = performance.now()
-    const t = appear.time(), sliding = held && t < SAID + 0.8 && performance.now() - moved < 180
-    const v = !free && (t < SAID || sliding) && (held || scrollY <= open.offsetHeight - innerHeight + 1)
-    if (v === held) return
-    held = v
-    root.classList.toggle('hold', v)
-    lenis?.resize()
-  }
-  appear.eventCallback('onUpdate', () => { if (held && appear.time() >= SAID) latch() })
-  const HANDS = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown']
-  HANDS.forEach((ev) => addEventListener(ev, latch, { passive: true, capture: true }))
-
-  ScrollTrigger.create({
-    animation: intro, trigger: open, start: 'top top', end: 'bottom bottom', scrub: true,
-    onUpdate: (s) => { if (s.progress > 0.735) appear.play(); else if (s.progress < 0.7 && appear.time() > 0) appear.pause(0, false) },   // 此时黑屏已盖住首页，直接归零
-  })
   const amberOn = { v: false }
   ScrollTrigger.create({
     animation: tl, trigger: zone, start: 'top 45%', end: () => `bottom bottom+=${m.over}`, scrub: true, invalidateOnRefresh: true,
@@ -197,44 +127,34 @@ function run({ root, reduce, light, lenis, goTo }) {
   const reveal = (e) => {
     const a = e.target.closest('.tile')
     if (!a?.matches(':focus-visible')) return
-    free = true                                          // 键盘已经走到后面的模块了，不再扣着
-    latch()
     const x = a.offsetLeft - (innerWidth - a.offsetWidth) / 2
     goTo(reel.getBoundingClientRect().top + scrollY + gsap.utils.clamp(0, dist(), x))
   }
   track.addEventListener('focusin', reveal)
 
-  /* ---------- 直接到大字那一屏 ---------- */
-  hero.top = () => open.offsetTop + (open.offsetHeight - innerHeight) * 0.86
-  const skip = root.classList.contains('skip')
-  if (!skip) gsap.fromTo(rig, { opacity: 0 }, { opacity: 1, duration: 1.8, delay: 0.15, ease: 'power2.inOut' })   // 屏幕亮起
-  else requestAnimationFrame(() => { goTo(hero.top(), true); ScrollTrigger.update(); requestAnimationFrame(() => root.classList.remove('skip')) })
   document.fonts.ready.then(() => ctx && ScrollTrigger.refresh())
 
   return () => {
-    removeEventListener('pointermove', look)
-    HANDS.forEach((ev) => removeEventListener(ev, latch, { capture: true }))
+    track.removeEventListener('focusin', reveal)
     ScrollTrigger.removeEventListener('refreshInit', refit)
-    if (canvas) canvas.style.zIndex = ''
     root.style.backgroundColor = ''
   }
 }
 </script>
 
 <template>
-  <main tabindex="-1">
+  <main id="home" tabindex="-1">
+    <Prologue ref="prologue" @reveal="appear?.restart()" />
     <section class="open">
       <div class="view">
         <div class="hero">
           <p lang="ja"><span class="sr">{{ fm.say }}</span><span aria-hidden="true"><span class="typed" v-text="fm.say" /><i class="cur" /><span class="todo" /></span></p>
           <h1>{{ page.title }}</h1>
         </div>
-        <div class="black" aria-hidden="true">
-          <div class="rig">
-            <div class="screen" />
-            <picture><source media="(orientation: portrait)" :srcset="tall"><img :src="wide" alt="" fetchpriority="high"></picture>
-          </div>
-        </div>
+        <button type="button" class="replay" @click="prologue.open()">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" /></svg>
+          重看开场
+        </button>
       </div>
     </section>
 

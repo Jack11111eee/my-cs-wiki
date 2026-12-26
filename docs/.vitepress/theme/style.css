@@ -1,11 +1,10 @@
-/* 三种颜色：米白、墨、琥珀。--mid（开场屏幕暗下去）和 --warm（底色亮成琥珀）只在变色的过渡里出现。 */
+/* 三种颜色：米白、墨、琥珀。--warm 只在底色过渡到琥珀时出现。 */
 :root {
   --paper: #faf5f2;
   --ink: #18190f;
   --soft: #62625a;
   --line: rgb(24 25 15 / 0.14);
   --wash: rgb(24 25 15 / 0.05);
-  --mid: #fec091;
   --warm: #fec091;
   --night: #18190f;                /* 琥珀和蜜桃上的字，开灯关灯都是墨色 */
   --day: #faf5f2;                  /* 黑底上的字 */
@@ -21,7 +20,6 @@
   --soft: #a9a499;
   --line: rgb(242 233 225 / 0.18);
   --wash: rgb(242 233 225 / 0.06);
-  --mid: #8a5a1f;
   --warm: #f0a566;
   color-scheme: dark;
 }
@@ -78,7 +76,6 @@ h1, h2, .lead {
 .bar::before { content: ''; position: absolute; z-index: -1; inset: -24px calc(-1 * var(--edge)) -32px; background: linear-gradient(var(--paper) 60%, transparent); opacity: 0; transition: opacity 0.3s; }
 .bar-over:not(.menu-open) .bar::before { opacity: 1; }
 .bar-away:not(.menu-open) .bar:not(:has(:focus-visible)) { transform: translateY(-180%); }
-html:not(.menu-open) .bar > .on-dark { color: var(--day); }
 html:not(.menu-open) .bar > .on-bright { color: var(--night); }
 .home { font-size: 16px; line-height: 1; font-weight: 500; text-decoration: none; padding: 16px 0; }
 .burger { width: 48px; height: 48px; margin-right: -12px; padding: 0; border: 0; background: none; cursor: pointer; position: relative; }
@@ -128,11 +125,7 @@ html:not(.menu-open) .bar > .on-bright { color: var(--night); }
 .btn:active { transform: scale(0.98); }
 
 /* ---------- 开场 ---------- */
-:root { --open: 262vh; }
-.open { position: relative; height: var(--open); }
-/* 卡扣：大字那句话打完之前，页面到大字这一屏就到底了，怎么滑都过不去 */
-.hold main { height: var(--open); overflow: clip; }
-.hold .foot { display: none; }
+.open { position: relative; height: 100svh; }
 .view { position: sticky; top: 0; height: 100svh; overflow: clip; }
 .hero { height: 100%; padding: 0 var(--edge) clamp(20px, 3.2vw, 52px); display: flex; flex-direction: column; justify-content: flex-end; }
 .hero h1, .top h1 { font-weight: 200; line-height: 1.04; letter-spacing: -0.015em; margin-left: -0.045em; white-space: nowrap; text-wrap: nowrap; }
@@ -141,14 +134,16 @@ html:not(.menu-open) .bar > .on-bright { color: var(--night); }
 .hero .cur { vertical-align: -0.12em; margin: 0 0.1em; }
 .todo { visibility: hidden; }
 
-.black { display: none; position: absolute; inset: 0; z-index: 3; background: #000; overflow: hidden; }
-.js .black { display: block; }
-.js.skip .black { visibility: hidden; }
-.js #light { z-index: 4; }
-.js.skip #light, .js:not(:has(.open)) #light { z-index: -1; }
-.rig { position: absolute; will-change: transform; }
-.rig img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.screen { position: absolute; left: 50%; transform: translateX(-50%); background: var(--amber); }
+.replay {
+  display: none; position: absolute; right: var(--edge); top: clamp(84px, 10svh, 144px);
+  color: var(--soft); font-size: 13px; letter-spacing: .06em; gap: 8px; align-items: center;
+  padding: 12px 0; background: none; border: 0; cursor: pointer; transition: color .24s;
+}
+@supports selector(dialog:modal) {
+  .js .replay { display: flex; }
+}
+.replay svg { width: 20px; }
+.replay:hover { color: var(--ink); }
 
 /* ---------- 橙色 ---------- */
 .amber { height: 340vh; }
@@ -340,8 +335,6 @@ html:not(.menu-open) .bar > .on-bright { color: var(--night); }
   .open, .amber { height: auto; }
   .js .anim > * { visibility: visible; }
   .play :is(.pop, .rise, .draw, .fade) { animation: none; }
-  .js .black { display: none; }
-  .js #light { z-index: -1; }
   .stage, .view { position: relative; }
   .reel .view { height: auto; overflow: visible; }
   .track { width: auto; height: auto; flex-wrap: wrap; padding-top: 18vh; }
