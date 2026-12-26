@@ -48,7 +48,7 @@ export function createPlayer(stage, base, state, leave) {
 
   function release(video) {
     if (!video) return
-    video.onplaying = video.onended = video.onerror = video.onwaiting = null
+    video.oncanplay = video.onplaying = video.onended = video.onerror = video.onwaiting = null
     video.onloadedmetadata = video.onseeked = video.ontimeupdate = video.onprogress = null
     video.pause()
     video.removeAttribute('src')
@@ -77,6 +77,7 @@ export function createPlayer(stage, base, state, leave) {
 
   function pause() {
     active?.pause()
+    if (visible !== active) visible?.pause()
     quiet()
     clearTimeout(timer)
   }
@@ -93,6 +94,7 @@ export function createPlayer(stage, base, state, leave) {
       if (error.name !== 'NotAllowedError') return leave(false)
       // 低电量模式等环境可能拦下自动播放，此时保留海报，等一次手势。
       state.paused = true
+      pause()
       buffer(false)
     })
   }
@@ -102,7 +104,6 @@ export function createPlayer(stage, base, state, leave) {
     const same = visible?.dataset.shot === shot
     const url = path(shot)
     if (active && active !== visible) release(active)
-    visible?.pause()
     // 转屏时让点火和加速的声音跟着画面停下，等新机位就绪再从原处接上。
     if (same && !atRest(shot)) quiet()
     if (queued && !queued.src.endsWith(url + '.mp4')) {
@@ -111,6 +112,15 @@ export function createPlayer(stage, base, state, leave) {
     }
     const video = active = queued || prepare(shot)
     queued = null
+    // 弱网下刚看到车就点击时，下一段可能还没缓冲。让环拍继续，能切镜时再停。
+    // 换画幅和换昼夜需要对齐时间，所以仍然定格在原帧。
+    const outgoing = visible
+    if (outgoing && !same && atRest(outgoing.dataset.shot) && video.readyState < 3) {
+      video.oncanplay = () => {
+        outgoing.pause()
+        video.oncanplay = null
+      }
+    } else outgoing?.pause()
     state.shot = shot
     state.covered = false
     if (shot === 'launch') video.ontimeupdate = () => { state.covered = video.currentTime > 6.36 }
