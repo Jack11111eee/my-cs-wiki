@@ -103,6 +103,8 @@ export function createPlayer(stage, base, state, leave) {
     const url = path(shot)
     if (active && active !== visible) release(active)
     visible?.pause()
+    // 转屏时让点火和加速的声音跟着画面停下，等新机位就绪再从原处接上。
+    if (same && !atRest(shot)) quiet()
     if (queued && !queued.src.endsWith(url + '.mp4')) {
       release(queued)
       queued = null
