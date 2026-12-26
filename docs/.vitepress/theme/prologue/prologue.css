@@ -1,0 +1,146 @@
+/* JS 在首页首屏绘制前选择同一张海报。无脚本、节省流量和减少动态效果时直接读正文。 */
+.js[data-intro] body::after {
+  content: ''; position: fixed; inset: 0; z-index: 100;
+  background: #0b0d10 var(--alpine-poster) center / cover no-repeat;
+}
+html.screening { overflow: hidden; }
+
+.alpine {
+  --inset: clamp(26px, 4vw, 86px);
+  --top: max(clamp(24px, 4.6vh, 64px), env(safe-area-inset-top));
+  --base: max(clamp(30px, 5.5vh, 64px), env(safe-area-inset-bottom));
+  --gold: #ffd293;
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; border: 0; padding: 0; overflow: hidden; overscroll-behavior: contain;
+  font-family: var(--sans); color: #fffaf2; background: #08090b; line-height: 1; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.alpine::backdrop { background: transparent; }
+.alpine-screen, .alpine-shade, .alpine-screen video, .alpine-start { position: absolute; inset: 0; width: 100%; height: 100%; }
+.alpine-screen video { object-fit: cover; pointer-events: none; }
+.alpine-shade {
+  background:
+    linear-gradient(to bottom, rgb(12 16 23 / 59%), transparent 23%, transparent 63%, rgb(6 9 14 / 83%)),
+    radial-gradient(ellipse 86% 88%, transparent 52%, rgb(5 8 11 / 28%));
+  transition: opacity .38s;
+}
+.alpine[data-sun="night"] .alpine-shade { opacity: .68; }
+.alpine button { border: 0; padding: 0; background: transparent; touch-action: manipulation; cursor: pointer; }
+.alpine svg { flex: none; display: block; }
+.alpine button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
+.alpine-signature, .alpine-caption, .alpine-action {
+  position: absolute; pointer-events: none;
+  text-shadow: 0 1px 10px rgb(4 6 8 / 45%);
+  transition: opacity .44s, transform .62s cubic-bezier(.2,.65,.15,1);
+}
+.alpine-signature, .alpine-controls { position: absolute; top: var(--top); display: flex; align-items: center; }
+.alpine-signature { left: max(var(--inset), env(safe-area-inset-left)); gap: 14px; height: 44px; }
+.alpine-signature svg { width: 52px; }
+.alpine-signature div { font: 400 20px/1.15 var(--serif); letter-spacing: .16em; }
+.alpine-signature small { display: block; margin-top: 7px; font: 500 9px/1 Arial, sans-serif; letter-spacing: .52em; }
+.alpine-controls {
+  right: max(var(--inset), env(safe-area-inset-right)); gap: 3px;
+  filter: drop-shadow(0 1px 4px rgb(5 9 12 / 40%)); transition: opacity .35s;
+}
+.alpine-controls button {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  transition: color .2s, background .2s;
+}
+.alpine-controls svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
+.alpine-controls .alpine-skip {
+  position: relative; display: flex; justify-content: center; gap: 10px; margin-left: 15px;
+  width: auto; font: 400 14px/1 var(--sans); letter-spacing: .14em;
+}
+.alpine-skip::before { content: ''; height: 16px; margin-right: 14px; width: 1px; background: rgb(255 255 255 / 50%); }
+.alpine-skip svg { transition: transform .3s; }
+.alpine-caption {
+  display: flex; flex-direction: column; align-items: flex-start; gap: clamp(11px, 1.65vh, 17px);
+  left: max(var(--inset), env(safe-area-inset-left)); right: max(var(--inset), env(safe-area-inset-right)); bottom: var(--base);
+}
+.alpine-place { font: italic clamp(42px, 4.75vw, 86px)/1 Georgia, 'Times New Roman', serif; letter-spacing: .018em; }
+.alpine-car { display: flex; align-items: center; gap: 9px; font: 500 clamp(11px, .88vw, 15px)/1 Arial, sans-serif; letter-spacing: .22em; }
+.alpine-car i { width: 15px; height: 12px; transform: skewX(-24deg); background: linear-gradient(to right, #68b9ec 33.33%, #425fbd 33.33% 66.67%, #ef4144 66.67%); }
+
+.alpine-action {
+  bottom: var(--base); right: max(var(--inset), env(safe-area-inset-right)); width: max-content;
+  display: flex; flex-direction: row-reverse; align-items: center; gap: 18px; pointer-events: auto;
+}
+.alpine-dial {
+  position: relative; display: grid; place-items: center;
+  width: clamp(60px, min(10.7vh, 6.4vw), 98px); aspect-ratio: 1;
+}
+.alpine-dial::before, .alpine-dial::after {
+  content: ''; position: absolute; inset: 10%; border-radius: 50%; border: 1px solid rgb(255 243 223 / 75%);
+  background: rgb(10 14 18 / 32%); box-shadow: inset 0 0 16px rgb(255 244 208 / 9%);
+  transition: background .3s, border-color .3s;
+}
+.alpine-dial::after { z-index: -1; background: none; animation: alpine-pulse 2.75s ease-out infinite; }
+.alpine-scale { position: absolute; inset: 0; width: 100%; opacity: .88; transition: transform .65s cubic-bezier(.2,.8,.08,1); }
+.alpine-glyph { width: 35%; position: relative; }
+.alpine-label { text-align: right; font: 400 clamp(17px, 1.45vw, 24px)/1.35 var(--serif); letter-spacing: .25em; }
+.alpine-label small { display: block; margin-bottom: .52em; font: 500 .54em/1.3 Arial, sans-serif; letter-spacing: .4em; color: var(--gold); }
+.alpine-start[aria-disabled="true"] { cursor: default; }
+.alpine button.alpine-start:focus-visible { outline: none; }
+.alpine-start:focus-visible .alpine-dial::before { border: 2px solid var(--gold); box-shadow: 0 0 16px #ffc66a4f; }
+.alpine-start:active .alpine-dial { transform: scale(.92); }
+.alpine[data-shot="idle"] .alpine-scale { transform: rotate(120deg); }
+.alpine[data-shot="idle"] .alpine-dial::before { border-color: var(--gold); background: rgb(255 174 64 / 24%); }
+
+.alpine.rolling .alpine-caption, .alpine.rolling .alpine-signature,
+.alpine.rolling:not(.paused) .alpine-action { opacity: 0; transform: translateY(9px); }
+.alpine.rolling .alpine-shade { opacity: .28; }
+.alpine.rolling:not(.paused) .alpine-controls:not(:hover, :focus-within) { opacity: .65; }
+.alpine.rolling.covered:not(.paused) .alpine-controls { opacity: 0; }
+.alpine.rolling .alpine-dial::after, .alpine.paused .alpine-dial::after { animation: none; opacity: 0; }
+.alpine-loading { display: none; position: absolute; width: 52px; height: 2px; left: calc(50% - 26px); bottom: 12px; background: var(--gold); opacity: 0; pointer-events: none; }
+.alpine.loading:not(.paused) .alpine-loading { display: block; animation: alpine-wait 1.4s .55s ease-in-out infinite; }
+.alpine.arrived, .alpine.skipped { pointer-events: none; opacity: 0; transition: opacity .72s ease-in-out; }
+.alpine.skipped { transition-duration: .22s; }
+@keyframes alpine-pulse { from { transform: scale(.96); opacity: .65; } 74%, to { transform: scale(1.65); opacity: 0; } }
+@keyframes alpine-wait { 0%, 100% { transform: scaleX(.1); opacity: 0; } 48% { transform: scaleX(1); opacity: 1; } }
+
+@media (hover: hover) {
+  .alpine-controls button:hover { background: rgb(255 255 255 / 15%); }
+  .alpine-controls .alpine-skip:hover { color: var(--gold); background: transparent; }
+  .alpine-skip:hover svg { transform: translateX(4px); }
+  .alpine-action:hover .alpine-scale { transform: rotate(60deg); }
+  .alpine[data-shot="idle"] .alpine-action:hover .alpine-scale { transform: rotate(180deg); }
+  .alpine-action:hover .alpine-dial::before { background: rgb(255 174 64 / 28%); }
+}
+@media (max-width: 720px), (max-height: 520px) {
+  .alpine { --inset: clamp(16px, 5.6vw, 32px); --top: max(16px, env(safe-area-inset-top)); --base: max(26px, env(safe-area-inset-bottom)); }
+  .alpine-signature { gap: 9px; }
+  .alpine-signature svg { width: 37px; }
+  .alpine-signature div { font-size: 16px; }
+  .alpine-signature small { font-size: 8px; margin-top: 5px; letter-spacing: .38em; }
+  .alpine-controls { gap: 0; }
+  .alpine-controls svg { width: 18px; }
+  .alpine-controls .alpine-skip { font-size: 13px; margin-left: 4px; gap: 4px; }
+  .alpine-skip::before { display: none; }
+  .alpine-car { font-size: 10px; }
+  .alpine-place { font-size: 31px; }
+  .alpine-action { gap: 10px; }
+  .alpine-dial { width: 54px; }
+  .alpine-label { font-size: 16px; }
+}
+@media (max-width: 374px) {
+  .alpine-signature svg { display: none; }
+}
+@media (max-aspect-ratio: 4/5) and (max-width: 720px) {
+  .alpine-action { right: 0; left: 0; margin: auto; flex-direction: column; bottom: max(16%, calc(var(--base) + 55px)); }
+  .alpine-dial { width: clamp(64px, 19vw, 90px); }
+  .alpine-label { padding-left: .25em; text-align: center; font: 400 16px/1.4 var(--sans); }
+  .alpine-label small { display: none; }
+  .alpine-caption { flex-direction: row; align-items: center; justify-content: space-between; }
+  .alpine-place { font-size: 24px; }
+}
+@media (min-aspect-ratio: 2/1) {
+  .alpine { --base: max(4.1vh, env(safe-area-inset-bottom)); }
+  .alpine-dial { width: clamp(42px, 9.4vh, 72px); }
+  .alpine-place { font-size: clamp(27px, 6.4vh, 58px); }
+  .alpine-action, .alpine-caption { gap: 9px; }
+  .alpine-label { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alpine *, .alpine, .alpine-dial::after { animation: none !important; transition: none !important; }
+}
