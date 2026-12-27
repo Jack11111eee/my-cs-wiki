@@ -3,191 +3,181 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
 import Prologue from './prologue/Prologue.vue'
 import { MODULES } from './modules.js'
-import { data as noteCounts } from './notes.data.js'
-import { $, $$, SHADE, ScrollTrigger, gsap, hero, refresh, useKit } from './motion.js'
+import { data as selections } from './notes.data.js'
+import { $, $$, SHADE, ScrollTrigger, gsap, hero, refresh, slat, useKit } from './motion.js'
 
 const { page, frontmatter: fm } = useData()
+const prologue = ref(null)
+defineExpose({ replay: () => prologue.value?.open() })
 
-/* 大字那句写了换行就按换行断，没写就按标点断，每一行不再折行；字号按最长的一行算，手机上也放得下 */
-const lines = computed(() => { const s = fm.value.why.lead.trim(); return s.includes('\n') ? s.split(/\s*\n\s*/) : s.match(/[^，。、；！？]+[，。、；！？]*/g) ?? [] })
-const longest = computed(() => Math.max(...lines.value.map((l) => l.length)))
-/* 正文一行一段，[文字](网址) 是链接：切成「文字、链接文字、网址」三个一组 */
+const lines = computed(() => {
+  const s = fm.value.why.lead.trim()
+  return s.includes('\n') ? s.split(/\s*\n\s*/) : s.match(/[^，。、；！？]+[，。、；！？]*/g) ?? []
+})
+const longest = computed(() => Math.max(1, ...lines.value.map((l) => l.length)))
 const paras = computed(() => fm.value.why.body.split('\n').filter((l) => l.trim()).map((l) => {
   const s = l.split(/\[([^\]]+)\]\(([^)\s]+)\)/), out = []
   for (let i = 0; i < s.length; i += 3) out.push({ t: s[i], a: s[i + 1], href: s[i + 2] })
   return out
 }))
 
-const prologue = ref(null)
-let ctx, off, appear
-
-onMounted(() => {
-  ctx = gsap.context(() => { off = run(useKit()) })
-})
-onBeforeUnmount(() => {
-  off?.()
-  ctx?.revert()
-  ctx = appear = hero.reading = null
-  $$('.bar > *').forEach((el) => el.classList.remove('on-bright'))
-})
-
-function run({ reduce, light, goTo }) {
-  const root = document.documentElement
-  const css = getComputedStyle(root)
-  const [paper, warm, amber] = ['--paper', '--warm', '--amber'].map((v) => css.getPropertyValue(v).trim())
-  const zone = $('.amber'), stage = $('.stage'), sheet = $('.sheet'), layout = $('.layout'), card = $('.card'), slot = $('.lead-slot'), lead = $('.lead')
-  const chars = $$('.ch', lead), marks = $$('.bar > *'), reel = $('.reel'), track = $('.track')
-  const tint = (cls, fn) => marks.forEach((el) => el.classList.toggle(cls, fn(el)))
-  light.tilt = 0
-  light.strength = SHADE.home
-
-  /* ---------- 橙色：蜜桃 → 琥珀铺满 → 收成一块平板大小的卡片，右边讲为什么写 ---------- */
-  let m
-  const measure = () => {
-    const W = stage.clientWidth, H = stage.clientHeight
-    const k = Math.min(1, slot.offsetWidth / lead.offsetWidth)
-    slot.style.height = lead.offsetHeight * k + 'px'
-    const s = layout.getBoundingClientRect(), c = card.getBoundingClientRect(), q = slot.getBoundingClientRect()
-    m = {
-      k,
-      over: Math.max(0, layout.offsetHeight - H),          // 小屏上文字比一屏长，多出来的这一截接着往上滚
-      x: q.left + q.width / 2 - s.left - W / 2,
-      y: q.top + q.height / 2 - s.top - H / 2,
-      clip: `inset(${c.top - s.top}px ${s.right - c.right}px ${H - (c.bottom - s.top)}px ${c.left - s.left}px round 28px)`,
-    }
+// 影片结束时沿用原有的亮字和打字节奏，站内回跳直接显示完整封面。
+function cover() {
+  const typed = $('.typed'), todo = $('.todo'), line = fm.value.say, t = { n: 0 }
+  function type() {
+    typed.textContent = line.slice(0, Math.round(t.n))
+    todo.textContent = line.slice(Math.round(t.n))
   }
-  measure()
-  gsap.set(lead, { xPercent: -50, yPercent: -50, x: 0, y: 0 })
-  gsap.set(chars, { opacity: 0, y: -10, z: 25, rotationX: 10, transformPerspective: 900 })
-  gsap.set('.aside > *', { opacity: 0, x: 90 })
-
-  // 前半段变的是整页底色，影子在底色上、文字下；铺满那一刻换成同色的卡片层再往里收
-  const tl = gsap.timeline({ defaults: { ease: 'none' } })
-  tl.fromTo(root, { backgroundColor: paper }, { backgroundColor: warm, duration: 20, ease: 'sine.inOut' }, 0)
-    .to(chars, { opacity: 1, y: 0, z: 0, rotationX: 0, ease: 'power3.out', duration: 6, stagger: { amount: 12 } }, light.dark ? 11 : 6)      // 关灯时等底色亮起来再出字
-    .to(root, { backgroundColor: amber, duration: 18, ease: 'sine.inOut' }, 24)
-    .fromTo(light, { strength: SHADE.home }, { strength: 0, duration: 16, immediateRender: false }, 24)
-    .set(sheet, { autoAlpha: 1 }, 45)
-    .set(root, { backgroundColor: paper }, 46)
-    .fromTo(sheet, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { clipPath: () => m.clip, duration: 22, ease: 'power2.inOut' }, 48)
-    .to(lead, { x: () => m.x, y: () => m.y, scale: () => m.k, duration: 22, ease: 'power2.inOut' }, 48)
-    .to('.aside > *', { opacity: 1, x: 0, duration: 14, stagger: 3, ease: 'power2.out' }, 64)
-    .fromTo(light, { strength: 0 }, { strength: SHADE.home, duration: 16, immediateRender: false }, 70)
-    .to({}, { duration: 14 }, 90)
-
-  if (reduce) {
-    tl.progress(1)
-    light.redraw?.()
-    const again = () => { measure(); tl.invalidate().progress(0).progress(1) }
-    addEventListener('resize', again)
-    document.fonts.ready.then(() => ctx && again())
-    return () => removeEventListener('resize', again)
-  }
-
-  // 车底遮住画面时亮起站名，直接从站内回首页则正常展示。
-  const title = $('.hero h1'), typed = $('.typed'), todo = $('.todo'), line = fm.value.say, t = { n: 0 }
-  const type = () => { typed.textContent = line.slice(0, Math.round(t.n)); todo.textContent = line.slice(Math.round(t.n)) }
   type()
-  appear = gsap.timeline({ paused: true })
-    .add(refresh(title, { n: 9, duration: 1.25 }), 0.05)
+  const tl = gsap.timeline({ paused: true })
+    .add(refresh($('.hero h1'), { n: 9, duration: 1.25 }), 0.05)
     .fromTo('.hero .cur', { opacity: 0 }, { opacity: 1, duration: 0.01 }, 0.75)
     .to(t, { n: line.length, duration: 1.3, ease: 'none', onUpdate: type }, 0.85)
-    .to('.hero .cur', { opacity: 0, duration: 0.01, repeat: 5, yoyo: true, repeatDelay: 0.42 }, 2.6)
-  if (!root.classList.contains('screening')) appear.progress(1)
-
-  /* ---------- 长卷：竖着滚，模块横着走 ---------- */
-  const dist = () => Math.max(0, track.scrollWidth - innerWidth)
-  const lay = () => { reel.style.height = `calc(100svh + ${dist()}px)` }
-  const refit = () => { measure(); lay(); zone.style.height = m.over ? `calc(340vh + ${m.over}px)` : '' }
-  refit()
-  ScrollTrigger.addEventListener('refreshInit', refit)
-
-  const amberOn = { v: false }
-  ScrollTrigger.create({
-    animation: tl, trigger: zone, start: 'top 45%', end: () => `bottom bottom+=${m.over}`, scrub: true, invalidateOnRefresh: true,
-    onUpdate: (s) => { const p = s.progress * tl.duration(), v = p > 12 && p < 58; if (v !== amberOn.v) { amberOn.v = v; tint('on-bright', () => v) } },
-  })
-  const rise = gsap.to([sheet, layout], { y: () => -m.over, ease: 'none', scrollTrigger: { trigger: zone, start: () => `bottom bottom+=${m.over}`, end: 'bottom bottom', scrub: true, invalidateOnRefresh: true } })
-  hero.reading = (y) => y > rise.scrollTrigger.start + 40 && y < reel.offsetTop - innerHeight * 0.12
-  const out = { trigger: zone, start: 'top bottom', end: 'top 22%', scrub: true }
-  gsap.to('.hero', { opacity: 0, ease: 'power1.in', scrollTrigger: out })
-  gsap.fromTo(light, { tilt: 0 }, { tilt: 1.6, ease: 'none', scrollTrigger: { ...out, end: 'top top' } })
-
-  const slide = gsap.to(track, { x: () => -dist(), ease: 'none', scrollTrigger: { trigger: reel, start: 'top top', end: 'bottom bottom', scrub: true, invalidateOnRefresh: true } })
-  gsap.fromTo(light, { tilt: 1.6 }, { tilt: 4, ease: 'none', immediateRender: false, scrollTrigger: { trigger: reel, start: 'top bottom', end: 'bottom bottom', scrub: true } })
-  // 刚进长卷就看得见的几块跟着整屏一起刷出来，后面的横着走进来时再刷
-  $$('.reel h2, .tile b').forEach((el, i) => {
-    const tw = refresh(el, { n: 6, duration: 0.8, paused: true, delay: i * 0.06 })
-    const inFirst = el.getBoundingClientRect().left < innerWidth * 0.9
-    ScrollTrigger.create(inFirst
-      ? { trigger: reel, start: 'top 45%', once: true, onEnter: () => tw.play() }
-      : { trigger: el, containerAnimation: slide, start: 'left 92%', once: true, onEnter: () => tw.delay(0).play() })
-  })
-  // 键盘 Tab 到画面外的模块时，把页面滚到它那里
-  const reveal = (e) => {
-    const a = e.target.closest('.tile')
-    if (!a?.matches(':focus-visible')) return
-    const x = a.offsetLeft - (innerWidth - a.offsetWidth) / 2
-    goTo(reel.getBoundingClientRect().top + scrollY + gsap.utils.clamp(0, dist(), x))
-  }
-  track.addEventListener('focusin', reveal)
-
-  document.fonts.ready.then(() => ctx && ScrollTrigger.refresh())
-
-  return () => {
-    track.removeEventListener('focusin', reveal)
-    ScrollTrigger.removeEventListener('refreshInit', refit)
-    root.style.backgroundColor = ''
-  }
+  if (!document.documentElement.classList.contains('screening')) tl.progress(1)
+  return tl
 }
+
+// 从页首按 Tab 也能到达站内邮箱。若卡片还没落定，先把整段排到阅读位置。
+function showWriting({ target }) {
+  const zone = $('.story-live')
+  if (!zone || zone.classList.contains('show-body')) return
+  const extra = target.getBoundingClientRect().bottom - $('.stage').getBoundingClientRect().top + 24 - innerHeight
+  useKit().goTo($('#why').getBoundingClientRect().top + scrollY + Math.max(0, extra), true)
+}
+
+let media, appear
+onMounted(() => {
+  const { light } = useKit()
+  light.tilt = 0
+  light.strength = SHADE.home
+  const coverBox = $('.open'), slogan = fm.value.say
+  media = gsap.matchMedia()
+  media.add('(prefers-reduced-motion: reduce)', () => {
+    hero.reading = (y) => y > coverBox.offsetHeight * .6
+    light.redraw?.()
+  })
+  media.add('(prefers-reduced-motion: no-preference)', () => {
+    appear = cover()
+    const zone = $('.amber'), stage = $('.stage'), sheet = $('.sheet'), card = $('.card')
+    const lead = $('.lead'), aside = $('.aside'), bar = $('.bar'), buttons = $$('.bar > *')
+    zone.classList.add('story-live')
+
+    // 终态由普通文档流排版。只计算从整屏到卡片的位移，文字超出一屏时自然往下读。
+    let geometry
+    const measure = () => {
+      const s = stage.getBoundingClientRect(), c = card.getBoundingClientRect()
+      const a = aside.getBoundingClientRect(), h = coverBox.offsetHeight
+      const top = c.top - s.top, right = s.right - c.right
+      geometry = {
+        x: s.left + s.width / 2 - c.left - c.width / 2,
+        y: s.top + h / 2 - c.top - c.height / 2,
+        scale: Math.min(s.width * .88 / lead.offsetWidth, h * .64 / lead.offsetHeight,
+          Math.max(38, s.width * .059) / parseFloat(getComputedStyle(lead).fontSize)),
+        clip: `inset(${top}px ${right}px ${s.bottom - c.bottom}px ${c.left - s.left}px round ${getComputedStyle(card).borderRadius})`,
+        // 文字所在区域一旦露出，整段即能读。竖排看下缘，横排看右缘。
+        clear: Math.min((s.right - a.left + 10) / right, (s.bottom - a.top + 10) / (s.bottom - c.bottom)),
+        // 收卡时右边先露出纸面，左右两处顶栏文字各自在底色越过自己时换色。
+        limits: buttons.map((el) => {
+          const box = el.getBoundingClientRect()
+          const y = bar.offsetTop + el.offsetTop + box.height / 2
+          return Math.min(y / top, (s.right - box.left - box.width / 2) / right)
+        }),
+      }
+    }
+    measure()
+    ScrollTrigger.addEventListener('refreshInit', measure)
+
+    // 色温、形状跟着滚动。两段文字都由时间控制显隐，停在哪儿都能读完。
+    const shrink = gsap.parseEase('power2.inOut')
+    const start = 51, duration = 32
+    const update = ({ progress }) => {
+      const reading = progress >= .16
+      const inset = shrink(gsap.utils.clamp(0, 1, (progress * 100 - start) / duration))
+      coverBox.classList.toggle('past', reading)
+      zone.classList.toggle('show-lead', reading)
+      zone.classList.toggle('show-body', inset >= geometry.clear)
+      buttons.forEach((el, i) => el.classList.toggle('on-bright', reading && inset < geometry.limits[i]))
+    }
+    const distance = () => zone.offsetHeight - stage.offsetHeight
+    hero.reading = (y) => y > distance() + 10
+    gsap.timeline({
+      defaults: { ease: 'none' },
+      scrollTrigger: {
+        trigger: zone, start: 'top top', end: () => '+=' + distance(),
+        scrub: true, invalidateOnRefresh: true, onUpdate: update, onRefresh: update,
+      },
+    })
+      .fromTo(sheet, { '--warmth': 1 }, { '--warmth': 0, duration: 23 }, 14)
+      .to(light, { tilt: 1.6, strength: 0, duration: 26, ease: 'power2.in' }, 0)
+      .fromTo(sheet, { clipPath: 'inset(0px 0px 0px 0px round 0px)' },
+        { clipPath: () => geometry.clip, duration, ease: shrink }, start)
+      .fromTo(lead, { x: () => geometry.x, y: () => geometry.y, scale: () => geometry.scale },
+        { x: 0, y: 0, scale: 1, duration, ease: shrink }, start)
+      .to(light, { strength: SHADE.page, duration: 22 }, 68)
+      .to({}, { duration: 10 }, 90)
+    return () => {
+      ScrollTrigger.removeEventListener('refreshInit', measure)
+      coverBox.classList.remove('past')
+      zone.classList.remove('story-live', 'show-body', 'show-lead')
+      buttons.forEach((el) => el.classList.remove('on-bright'))
+      appear = null
+      $('.typed', coverBox).textContent = slogan
+      $('.todo', coverBox).textContent = ''
+      slat($('.hero h1', coverBox), 1)
+    }
+  })
+  document.fonts.ready.then(() => { if (appear) ScrollTrigger.refresh() })
+})
+onBeforeUnmount(() => {
+  media?.revert()
+  hero.reading = null
+})
 </script>
 
 <template>
   <main id="home" tabindex="-1">
     <Prologue ref="prologue" @reveal="appear?.restart()" />
     <section class="open">
-      <div class="view">
-        <div class="hero">
-          <p lang="ja"><span class="sr">{{ fm.say }}</span><span aria-hidden="true"><span class="typed" v-text="fm.say" /><i class="cur" /><span class="todo" /></span></p>
-          <h1>{{ page.title }}</h1>
-        </div>
-        <button type="button" class="replay" @click="prologue.open()">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" /></svg>
-          重看开场
-        </button>
+      <div class="hero">
+        <p lang="ja"><span class="sr">{{ fm.say }}</span><span aria-hidden="true"><span class="typed" v-text="fm.say" /><i class="cur" /><span class="todo" /></span></p>
+        <h1>{{ page.title }}</h1>
       </div>
     </section>
 
-    <section class="amber" aria-labelledby="why">
+    <section class="amber" aria-labelledby="why-title">
+      <span id="why" class="why-start" tabindex="-1" />
       <div class="stage">
-        <div class="sheet" />
+        <div class="sheet" aria-hidden="true" />
         <div class="layout">
           <div class="card">
-            <p class="lead" :style="{ '--m': longest }">
-              <span class="sr">{{ lines.join('') }}</span>
-              <span aria-hidden="true"><span v-for="(l, k) in lines" :key="k" class="keep"><span v-for="(c, i) in l" :key="i" class="ch">{{ c }}</span></span></span>
-            </p>
-            <div class="lead-slot" aria-hidden="true" />
+            <p class="lead" :style="{ '--m': longest }">{{ lines.join('\n') }}</p>
           </div>
-          <div class="aside">
-            <h2 id="why">{{ fm.why.title }}</h2>
+          <div class="aside" @focusin="showWriting">
+            <h2 id="why-title" tabindex="-1">{{ fm.why.title }}</h2>
             <p v-for="(p, k) in paras" :key="k"><template v-for="(s, i) in p" :key="i">{{ s.t }}<a v-if="s.a" :href="s.href">{{ s.a }}</a></template></p>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="reel" aria-labelledby="where">
-      <div class="view">
-        <div class="track">
-          <h2 id="where">{{ fm.reel }}</h2>
-          <a v-for="m in MODULES" :key="m.link" class="tile" :href="withBase(m.link)">
-            <span class="fill" aria-hidden="true"><i v-for="n in 8" :key="n" /></span>
-            <span class="meta">{{ m.desc }}<em v-if="noteCounts[m.link]">{{ noteCounts[m.link] }} 条</em></span>
-            <b>{{ m.name }}</b>
+    <section class="contents" aria-labelledby="where">
+      <header class="contents-head">
+        <h2 id="where" tabindex="-1">{{ fm.reel }}</h2>
+        <span aria-hidden="true">先读一条</span>
+      </header>
+      <ul>
+        <li v-for="m in MODULES" :key="m.link" :class="selections[m.link] ? 'subject' : 'supplement'">
+          <a class="subject-link" :href="withBase(m.link)">
+            <span class="subject-name">{{ m.name }}</span>
+            <span class="subject-count">{{ selections[m.link] ? '全部 ' + selections[m.link].count + ' 条' : m.desc }}</span>
           </a>
-        </div>
-      </div>
+          <a v-if="selections[m.link]?.first" class="sample-link"
+            :href="withBase(m.link) + '#' + encodeURIComponent(selections[m.link].first.id)">
+            <span class="sample-label">先读</span>
+            <span class="sample-title">{{ selections[m.link].first.title }}</span>
+          </a>
+        </li>
+      </ul>
     </section>
   </main>
 </template>

@@ -58,7 +58,7 @@ gl_FragColor = mix(vec4(0.0, 0.0, 0.0, alpha), vec4(vec3(1.0, 0.86, 0.68) * lit,
 }`
 const state = { strength: 0, open: 0.5, tilt: 0, dark: 0 }
 
-export function startLight(canvas, still) {
+export function startLight(canvas, preference) {
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' })
   if (!gl) { canvas.remove(); return state }
   const sh = (type, src) => {
@@ -94,10 +94,9 @@ export function startLight(canvas, still) {
     drawn = state.strength
   }
   size()
-  addEventListener('resize', () => { size(); if (still) draw(0) })
+  addEventListener('resize', () => { size(); if (preference.matches) draw(0) })
   state.redraw = () => draw(0)
-  if (still) { requestAnimationFrame(() => draw(0)); return state }
-  addEventListener('pointermove', (e) => { goal = e.clientX / innerWidth - 0.5 }, { passive: true })
+  addEventListener('pointermove', (e) => { if (!preference.matches) goal = e.clientX / innerWidth - .5 }, { passive: true })
   let frame
   const loop = (t) => {
     frame = requestAnimationFrame(loop)
@@ -106,11 +105,16 @@ export function startLight(canvas, still) {
   }
   // 放映时停止窗影的帧循环，等片尾遮黑后再恢复。
   state.suspend = (pause) => {
-    if (pause) {
+    if (pause || preference.matches) {
       cancelAnimationFrame(frame)
       frame = null
     } else if (frame == null) frame = requestAnimationFrame(loop)
   }
+  preference.addEventListener('change', () => {
+    state.suspend(document.documentElement.classList.contains('screening'))
+    if (preference.matches) { tilt = goal = 0; draw(0) }
+  })
   state.suspend(false)
+  if (preference.matches) requestAnimationFrame(() => draw(0))
   return state
 }

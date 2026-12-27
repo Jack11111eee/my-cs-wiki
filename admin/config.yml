@@ -36,7 +36,7 @@ collections:
           - name: body
             label: 正文
             widget: text
-            hint: 换行就是分段；支持 Markdown。用 ```prompt 和 ``` 包起来的一段会变成可一键复制的琥珀色卡片。
+            hint: 换行就是分段，支持 Markdown。用 ```prompt 和 ``` 包起来的一段可以一键复制。
           - name: old
             label: 旧版（折叠在上一条下面）
             widget: boolean
@@ -77,7 +77,7 @@ collections:
                 widget: text
                 hint: 换行就是分段。链接写成 [文字](网址)。
           - name: reel
-            label: 模块长卷的标题
+            label: 首页目录标题
             widget: string
       - name: readme
         label: 索引（README）

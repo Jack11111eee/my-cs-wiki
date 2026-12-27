@@ -1,0 +1,121 @@
+/* 题名和篇目共用一页，目录有多长就占多高。 */
+.reading .top {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); column-gap: 8vw;
+  align-items: end; min-height: 0; padding-block: clamp(112px, 17svh, 188px) 0;
+}
+.reading .top h1 { font-size: min((46vw - var(--edge)) / var(--n), 17vw); }
+.toc { list-style: none; padding: 0; }
+.toc a {
+  display: block; position: relative; text-decoration: none; padding: .34em 0; min-height: 44px;
+  font: 400 clamp(19px, min(1.7vw, 3svh), 30px)/1.5 var(--serif); font-feature-settings: 'palt'; text-wrap: pretty;
+}
+.toc a::before, .note-heading::before {
+  content: ''; position: absolute; left: -.78em; top: .63em; width: .2em; height: .92em;
+  background: var(--amber); transform: scaleY(0); transform-origin: 50% 0;
+  transition: transform .24s cubic-bezier(.23, 1, .32, 1);
+}
+.toc a:is(:hover, :focus-visible)::before { transform: none; }
+
+/* 正文与锚点。标记跟随跳转焦点短暂出现，链接操作不占正文行宽。 */
+.read { width: min(720px, 100% - 2 * var(--edge)); margin: 0 auto; overflow-wrap: anywhere; }
+.note { margin-top: 5.2rem; }
+.note:first-child { margin-top: clamp(86px, 14svh, 144px); }
+.note-heading { position: relative; font-size: clamp(30px, 3.55vw, 46px); margin-bottom: .7em; }
+.note-heading h2 { font-size: inherit; }
+.note-heading::before { top: .22em; left: -.52em; height: .84em; width: .12em; }
+.note-heading:has(h2:focus)::before { animation: mark-location 2.4s ease-out; }
+@keyframes mark-location {
+  0%, 65% { transform: none; opacity: 1; }
+  100% { transform: none; opacity: 0; }
+}
+.permalink {
+  position: absolute; top: calc(.625em - 22px); left: 100%;
+  width: 44px; height: 44px; padding: 0; cursor: pointer; border: 0; border-radius: 50%;
+  display: grid; place-items: center; color: var(--soft); background: transparent; opacity: 0; transition: opacity .2s;
+}
+.permalink svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.permalink span {
+  opacity: 0; pointer-events: none; position: absolute; bottom: 100%; right: 0;
+  font: 400 14px/1.5 var(--sans); white-space: nowrap; padding: 6px 12px;
+  background: var(--ink); color: var(--paper); border-radius: 7px; transition: opacity .18s;
+}
+.note-heading:hover .permalink, .permalink:is(:focus-visible, .feedback) { opacity: 1; }
+.permalink:is(:focus-visible, .feedback) span { opacity: 1; }
+.copy-fallback { display: block; width: 100%; margin-bottom: 1em; padding: .65em; font: 16px/1.5 var(--sans); color: inherit; background: var(--wash); border: 1px solid var(--line); border-radius: 8px; }
+@media (hover: hover) {
+  .permalink:hover span { opacity: 1; transition-delay: .22s; }
+}
+@media (hover: none) {
+  .permalink { opacity: 1; }
+}
+.note :is(p, ul, ol, pre, blockquote, table) + :is(p, ul, ol, pre, blockquote, table) { margin-top: 1.1em; }
+.note :is(ul, ol) { padding-left: 1.4em; }
+.note :not(pre) > code { font-size: .9em; padding: .12em .36em; border-radius: 6px; background: var(--wash); }
+.note div[class*='language-'] { position: relative; margin-top: 1.1em; padding: 20px 22px; border-radius: 16px; background: var(--wash); overflow-x: auto; font-size: 15px; line-height: 1.7; }
+.note div[class*='language-'] > :is(button, .lang) { display: none; }
+.note img { max-width: 100%; height: auto; border-radius: 20px; }
+.note .li { padding-left: 1.7em; text-indent: -1.7em; }
+.note .li + .li { margin-top: .45em; }
+.note .li b { display: inline-block; width: 1.7em; text-indent: 0; font-weight: 400; color: var(--soft); }
+.note p a { text-underline-offset: 4px; text-decoration-thickness: 1px; }
+
+/* 提示词全文始终可选中，按钮状态变化不挤动首行。 */
+.prompt { --pad: clamp(20px, 3.2vw, 40px); background: var(--wash); border-radius: 22px; margin: 1.4em calc(-1 * var(--pad)); padding: 0 var(--pad) 1.8em; }
+.prompt-head, .old-label { display: flex; align-items: center; justify-content: space-between; gap: .75em; font-size: 16px; border-bottom: 1px solid var(--line); }
+.prompt-head { padding: 13px 0; margin-bottom: 1em; }
+.prompt-head > span::before { content: ''; display: inline-block; margin-right: .7em; width: 3px; height: 1em; vertical-align: -.12em; background: var(--soft); }
+.prompt-head button {
+  font-size: 15px; min-height: 44px; width: 8em; padding: .25em; border: 1px solid var(--soft);
+  border-radius: 11px; background: transparent; cursor: pointer; transition: background-color .2s, color .2s;
+}
+.prompt-head button:is(:hover, :focus-visible, .feedback) { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.prompt-body { white-space: pre-wrap; }
+.old { margin-top: 2.6em; }
+.charts .old { border-top: 1px solid var(--line); }
+.old-label { padding: 12px 0; }
+.old-label span { font-size: 15px; color: var(--soft); }
+.old details { border-bottom: 1px solid var(--line); }
+.old summary {
+  list-style: none; cursor: pointer; padding: 18px 0; font: 400 clamp(18px, 1.6vw, 21px)/1.5 var(--serif);
+  font-feature-settings: 'palt'; display: flex; justify-content: space-between; gap: 1em;
+}
+.old summary::-webkit-details-marker { display: none; }
+.old summary::after {
+  content: ''; flex: none; width: .48em; height: .48em; margin: .4em .24em; transform: rotate(45deg);
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transition: transform .25s;
+}
+.old [open] summary::after { transform: translateY(.2em) rotate(225deg); }
+.old details > div { padding: 4px 0 30px; }
+
+/* 读完一组后可以接着看，也可以回到四个主题。 */
+.next { padding: clamp(114px, 21svh, 220px) var(--edge) 30px; display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 26px; }
+.next p { margin-bottom: .72em; color: var(--soft); }
+.next .grow { padding-block: 8px; }
+.next-title {
+  font: 200 clamp(52px, 10vw, 192px)/1.2 var(--serif); letter-spacing: -.02em; text-decoration: none;
+  display: inline-block; margin-left: -.04em; background: linear-gradient(var(--amber), var(--amber)) 0 100% / 0 .04em no-repeat;
+  transition: background-size .5s cubic-bezier(.23, 1, .32, 1);
+}
+.next-title:is(:hover, :focus-visible) { background-size: 100% .04em; }
+
+@media (max-width: 860px) {
+  .note-heading { padding-right: 34px; font-size: clamp(22px, min(7.1vw, (100vw - 74px) / 11), 36px); }
+  .note-heading::before { left: -12px; width: 3px; }
+  .permalink { left: auto; right: -10px; }
+  .permalink svg { width: 18px; }
+  .note, .note:first-child { margin-top: 4.5rem; }
+  .prompt { --pad: 18px; margin-inline: -9px; padding-bottom: 1.3em; border-radius: 18px; }
+  .prompt-head { padding: 11px 0; }
+  .next { padding-top: 100px; font-size: 16px; }
+  .next-title { font-size: clamp(46px, 11.5vw, 84px); }
+}
+@media (max-width: 860px) and (min-height: 561px), (max-width: 759px) {
+  .reading .top { grid-template-columns: 1fr; gap: clamp(30px, 5svh, 54px); padding-top: clamp(90px, 13svh, 144px); }
+  .reading .top h1 { font-size: min((100vw - 2 * var(--edge)) / var(--n), 120px); }
+}
+@media (max-height: 560px) {
+  .reading .top { padding-top: 74px; align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-heading:has(h2:focus)::before { animation: none; transform: none; }
+}

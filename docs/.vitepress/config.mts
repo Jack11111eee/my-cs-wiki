@@ -42,8 +42,11 @@ function insightsNotesPlugin(md: any) {
         .map((o) => `<details><summary>${esc(o.title)}</summary><div>${body(o)}</div></details>`)
         .join('')
       html +=
-        `<section class="note" id="${esc(n.id || `n${i + 1}`)}" v-pre><h2>${esc(n.title)}</h2>${body(n)}` +
-        `${folded && `<div class="old">${folded}</div>`}</section>\n`
+        `<section class="note" id="${esc(n.id || `n${i + 1}`)}" v-pre>` +
+        `<div class="note-heading"><button class="permalink" type="button" data-copy="link" aria-label="复制「${esc(n.title)}」的链接">` +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8"/></svg>' +
+        `<span aria-live="polite">复制链接</span></button><h2 tabindex="-1">${esc(n.title)}</h2></div>${body(n)}` +
+        `${folded && `<div class="old"><div class="old-label">历史版本<span>${old.length} 条</span></div>${folded}</div>`}</section>\n`
     })
 
     const token = new state.Token('html_block', '', 0)
@@ -55,7 +58,9 @@ function insightsNotesPlugin(md: any) {
   const fence = md.renderer.rules.fence
   md.renderer.rules.fence = (tokens: any[], i: number, ...rest: any[]) => {
     if (tokens[i].info.trim() !== 'prompt') return fence(tokens, i, ...rest)
-    return `<div class="prompt"><p>${esc(tokens[i].content.trim())}</p><button class="btn" type="button" data-copy aria-live="polite">复制全文</button></div>\n`
+    return '<div class="prompt"><div class="prompt-head"><span>提示词</span>' +
+      '<button type="button" data-copy="prompt"><span aria-live="polite">复制提示词</span></button></div>' +
+      `<p class="prompt-body">${esc(tokens[i].content.trim())}</p></div>\n`
   }
 }
 

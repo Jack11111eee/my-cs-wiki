@@ -16,13 +16,13 @@
 
 安装依赖后运行 `npm run docs:dev`，打开终端给出的地址。第一次点击画面启动引擎，等车灯亮起、镜头降到车头后，再点一次出发。右上角可以切换昼夜、静音、暂停或跳过。按 Esc 也能直接进入首页。
 
-- `/?intro=day` 看白天，`/?intro=night` 看夜景，`/#home` 直接阅读。首页的「重看开场」可以重新播放。
+- `/?intro=day` 看白天，`/?intro=night` 看夜景，`/#home` 直接阅读，`/#why` 查看写作缘由，`/#where` 直达目录。首页右上角的「目录」里可以「重看开场」。
 - [镜头与播放器维护](docs/.vitepress/theme/prologue/README.md) · [制作与素材署名](docs/public/prologue/credits.html)
 
 ## 改内容
 
 - 首页的文字在 `docs/index.md`，每条心得在 `docs/insights/*.md` 的 `notes` 里：`title` 短标题、`body` 正文、`old: true` 折叠在上一条下面、`id` 链接锚点（可不填）。也可以 `npm run admin` 打开本地后台改。
-- 模块的名字、说明和顺序在 `docs/.vitepress/theme/modules.js`。
+- 模块的名字、顺序和首页选文在 `docs/.vitepress/theme/modules.js`。每组的 `pick` 填对应条目的 `id`，标题和条数从正文自动读取。选文移除或折叠后会显示该组第一条。
 - 字体是思源宋体和思源黑体。`docs/public/fonts/` 里两份只裁了现有文章用到的字，先加载；新写的生字由完整字库按需补上，不用手动处理。
 
 ## 维护

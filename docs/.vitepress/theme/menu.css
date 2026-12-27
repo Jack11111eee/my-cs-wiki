@@ -1,0 +1,116 @@
+/* 顶栏随阅读收起。键盘进入或反向滚动时，正文上方铺一层渐隐的纸色。 */
+.bar {
+  position: fixed; z-index: 30; inset: clamp(12px, 1.6vw, 24px) var(--edge) auto;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; pointer-events: none;
+  transition: transform .42s cubic-bezier(.23, 1, .32, 1);
+}
+.bar > * { pointer-events: auto; color: var(--ink); transition: color .18s; }
+.bar::before {
+  content: ''; position: absolute; z-index: -1; inset: -26px calc(-1 * var(--edge)) -30px;
+  background: linear-gradient(var(--paper) 68%, transparent); opacity: 0; transition: opacity .22s;
+}
+.bar-over .bar::before { opacity: 1; transition: none; }
+.bar-away .bar:not(:has(:focus-visible)) { transform: translateY(-180%); }
+.bar .on-bright { color: var(--night); }
+.bar .on-bright:focus-visible { outline-color: var(--night); }
+html:not(.js) .bar { position: absolute; }
+.home { flex: none; font-size: 16px; line-height: 1; font-weight: 500; text-decoration: none; padding: 16px 0; }
+.bar button, .menu button { border: 0; background: none; padding: 0; min-height: 44px; cursor: pointer; }
+.bar svg, .menu svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; flex: none; }
+.bar .burger { display: flex; align-items: center; gap: 14px; padding: 0 10px; margin-right: -10px; font-size: 16px; }
+.burger svg { transition: transform .22s; }
+.burger:is(:hover, :focus-visible) svg { transform: scaleY(1.35); }
+.reading-position { display: flex; align-items: center; gap: .8em; font-size: 15px; line-height: 1.5; }
+.reading-position span, .menu-title span { flex: none; font-variant-numeric: tabular-nums; }
+
+/* 原生对话框约束焦点。只有中间的目录滚动，短屏也能随时关掉、换组或开灯。 */
+html.menu-open { overflow: hidden; }
+.menu {
+  position: fixed; inset: 0; margin: 0; border: 0; padding: 0; width: 100%; height: 100%;
+  max-width: none; max-height: none; color: var(--ink); background: transparent; overflow: hidden;
+}
+.menu::backdrop { background: rgb(14 14 9 / .28); }
+.menu:not([open]) { display: none; }
+.menu[open] { display: flex; justify-content: flex-end; }
+.menu-sheet {
+  --gutter: clamp(26px, 3.6vw, 56px);
+  background: var(--paper); border-left: 1px solid var(--line); width: min(100%, 520px);
+  display: flex; flex-direction: column; padding: 0 var(--gutter);
+  transition: transform .32s cubic-bezier(.19, 1, .22, 1), opacity .18s;
+}
+.dark .menu-sheet { background: #23241b; }
+@starting-style {
+  .menu[open] .menu-sheet { transform: translateX(32px); opacity: 0; }
+}
+.menu-head, .menu-tools, .menu-switch, .menu-title, .menu .replay { display: flex; align-items: center; }
+.menu-head, .menu-tools { flex: none; gap: 12px; font-size: 16px; }
+.menu-head { padding-top: max(12px, env(safe-area-inset-top), min(1.6vw, 24px)); padding-bottom: clamp(10px, 2.8svh, 36px); }
+.menu .menu-close { display: grid; place-items: center; width: 44px; margin: 0 -10px 0 auto; }
+.menu-switch { gap: clamp(20px, 2.2vw, 36px); }
+.menu-switch button { color: var(--soft); position: relative; }
+.menu-switch button:is(:hover, [aria-pressed="true"]) { color: var(--ink); }
+.menu-switch button::after {
+  content: ''; position: absolute; bottom: 3px; left: 0; width: 100%; height: 1px; background: currentColor;
+  transform: scaleX(0); transform-origin: left; transition: transform .22s;
+}
+.menu-switch button[aria-pressed="true"]::after { transform: none; }
+.menu-body {
+  flex: 1; min-height: 0; margin-inline: calc(-1 * var(--gutter)); padding: 6px var(--gutter) 14px;
+  overflow-y: auto; overscroll-behavior: contain; scroll-padding: 12px; scrollbar-width: thin;
+  display: flex; flex-direction: column;
+}
+.menu-title { flex: none; justify-content: space-between; gap: .75em; align-items: baseline; padding: 6px 0 20px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.menu-title h2 { font-size: clamp(34px, min(4vw, 6svh), 48px); }
+.menu-title span { color: var(--soft); font-size: 15px; }
+.menu :is(ul, ol) { padding: 0; list-style: none; font-family: var(--serif); font-feature-settings: 'palt'; }
+.menu li a {
+  display: block; position: relative; padding: .53em 0 .53em 1em; min-height: 44px; line-height: 1.52;
+  overflow-wrap: anywhere; text-decoration: none; transition: color .2s;
+}
+.menu li a::before {
+  content: ''; position: absolute; top: .82em; left: 0; width: .18em; height: .95em;
+  background: var(--amber); transform: scaleY(0); transition: transform .2s;
+}
+.menu-notes { font-size: clamp(18px, min(1.6vw, 2.7svh), 22px); color: var(--soft); }
+.menu-site { margin: auto 0 0; font-size: clamp(32px, min(4.1vw, 6.9svh), 54px); font-weight: 300; letter-spacing: -.02em; }
+.menu-site li a { padding: .08em 0 .08em .73em; }
+.menu-site li a::before { top: .37em; }
+.menu li a:is([aria-current], :hover, :focus-visible) { color: var(--ink); }
+.menu li a:is([aria-current], :focus-visible)::before { transform: none; }
+@media (hover: hover) {
+  .menu li a:not([aria-current]):hover::before { transform: scaleY(.55); }
+}
+.menu-tools {
+  justify-content: space-between; margin-top: 6px; border-top: 1px solid var(--line);
+  padding: clamp(10px, 2svh, 24px) 0 max(env(safe-area-inset-bottom), clamp(14px, 3.3svh, 40px));
+}
+.lamp::before {
+  content: ''; display: inline-block; width: .64em; height: .64em; border-radius: 50%; margin-right: .7em;
+  background: var(--amber); transition: box-shadow .3s;
+}
+.dark .lamp::before { background: none; box-shadow: inset 0 0 0 1.5px var(--amber); }
+.lamp:is(:hover, :focus-visible)::before { box-shadow: inset 0 0 0 1.5px var(--amber), 0 0 12px 1px rgb(254 168 0 / .6); }
+.menu .replay { gap: 8px; color: var(--soft); }
+.menu .replay svg { width: 20px; }
+.menu .replay:is(:hover, :focus-visible) { color: var(--ink); }
+
+@media (max-width: 540px) {
+  .menu-sheet { border-left: 0; --gutter: max(22px, var(--edge)); }
+  .bar .burger { gap: 10px; }
+  .reading-position { font-size: 14px; gap: .55em; }
+  .menu-site { font-size: clamp(38px, min(11vw, 7svh), 54px); }
+}
+@media (max-width: 360px) {
+  .home { font-size: 14px; }
+  .reading-position { font-size: 13px; }
+}
+@media (max-height: 560px) {
+  .bar { top: 6px; }
+  .menu-head { padding-block: 6px; }
+  .menu-body { padding-block: 4px; }
+  .menu-title { padding: 0 0 8px; margin-bottom: 2px; }
+  .menu-title h2 { font-size: 27px; }
+  .menu-site { font-size: clamp(24px, 6.3svh, 32px); }
+  .menu-notes li a { padding-block: .46em; }
+  .menu-tools { margin-top: 2px; padding-block: 4px max(6px, env(safe-area-inset-bottom)); }
+}

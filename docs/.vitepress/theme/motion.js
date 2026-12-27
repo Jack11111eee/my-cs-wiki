@@ -18,10 +18,10 @@ let kit
 export function useKit() {
   if (kit) return kit
   gsap.registerPlugin(ScrollTrigger)
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const light = startLight($('#light'), reduce)
+  const preference = matchMedia('(prefers-reduced-motion: reduce)')
+  const light = startLight($('#light'), preference)
   light.dark = +document.documentElement.classList.contains('dark')
-  const lenis = reduce ? null : new Lenis({ lerp: 0.13 })
+  const lenis = preference.matches ? null : new Lenis({ lerp: 0.13 })
   const tick = (t) => lenis.raf(t * 1000)
   if (lenis) {
     lenis.on('scroll', ScrollTrigger.update)
@@ -35,10 +35,11 @@ export function useKit() {
   }
   const goTo = (y, now) => {
     if (!lenis) { scrollTo(0, y); return }
+    if (now) lenis.reset()
     lenis.resize()                                     // 刚换过页时它还记着上一页的长度，会把目标截短
     lenis.scrollTo(y, now ? { immediate: true, force: true } : { duration: 1.2 })
   }
-  return (kit = { reduce, light, lenis, goTo, freezeScroll })
+  return (kit = { get reduce() { return preference.matches }, light, lenis, goTo, freezeScroll })
 }
 
 /* ---------- 条状刷新：全站共用的出现方式 ---------- */
