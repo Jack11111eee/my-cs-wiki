@@ -1,7 +1,29 @@
 import { createSound } from './sound.js'
 
-const next = { orbit: 'ignition', ignition: 'idle', idle: 'launch' }
-export const atRest = (shot) => shot === 'orbit' || shot === 'idle'
+const next = { approach: 'ignition', scenic: 'ignition', ignition: 'idle', idle: 'launch' }
+const cameras = ['main', 'side', 'rear']
+const cameraLoops = 4
+const looping = (shot) => shot === 'scenic' || shot === 'idle'
+export const atRest = (shot) => shot === 'approach' || looping(shot)
+
+// 根据横屏和手机上实测的画面平均亮度匹配曝光。按 cameras 排列，避免切镜时读回视频像素。
+const levels = {
+  scenic: { day: [[120, 144, 108], [105, 143, 105]], night: [[45, 46, 40], [31, 54, 32]] },
+  idle: { day: [[118, 120, 102], [106, 134, 97]], night: [[54, 55, 37], [44, 54, 28]] }
+}
+
+function changeCamera(last, video, timing) {
+  const { shot, sun, camera } = video.dataset
+  const portrait = video.clientHeight > video.clientWidth * 1.25
+  const row = levels[shot][sun][portrait ? 1 : 0]
+  const a = row[cameras.indexOf(last.dataset.camera)], b = row[cameras.indexOf(camera)]
+  const gain = Math.max(.76, Math.min(a, b) / Math.max(a, b))
+  const normal = { filter: 'brightness(1)' }, dim = { filter: `brightness(${gain})` }
+  // 只调较亮的一镜。任意时刻只看见一辆车，切镜时没有重影或黑帧。
+  if (a > b) return last.animate([normal, dim], timing)
+  last.hidden = true
+  return video.animate([dim, normal], timing)
+}
 
 // 只看本页已下载的资源，不额外测速。部分浏览器不报告网速，或沿用很久前的估计。
 function preferCompact(fallback) {
@@ -22,35 +44,58 @@ function preferCompact(fallback) {
   return fallback
 }
 
-// 等待下一段解码时保留上一帧。浏览器只需要播放一条静音视频，音效跟随播放时间。
+// active 是选中的片源，visible 是最后开播或暂停对齐的画面。
+// queued 专供点火、怠速和出发。standby 只管自动转入风景和待机换机位。
 export function createPlayer(stage, base, state, leave) {
   const smallPoster = document.documentElement.hasAttribute('data-compact-intro')
   const compact = preferCompact(smallPoster)
   const sound = createSound(compact)
   const events = new AbortController()
   const { signal } = events
-  // 环拍留有足够的横向空间，横放的平板可直接用宽幅画面。首屏海报见 config.mts。
-  const wideOrbit = matchMedia('(min-aspect-ratio: 5/4)')
+  // 远景和熄灯壁纸留有足够的横向空间，横放的平板可直接用宽幅。海报见 config.mts。
+  const wideLandscape = matchMedia('(min-aspect-ratio: 5/4)')
   const wide = matchMedia('(min-aspect-ratio: 3/2)')
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
-  let active, visible, queued, timer
+  const unavailable = new Set()
+  let active, visible, queued, standby, fade, timer, standbyTimer
+  let elapsed = 0, previousTime = 0
   let hidden = document.hidden, needsAudio = true
   const stopped = () => hidden || state.paused || signal.aborted
-  function path(shot) {
+
+  function path(shot, camera = 'main') {
     // 海报始终复用首屏请求，实际视频按测得的速度选一套。
     const small = shot === 'poster' ? smallPoster : compact
-    const framing = shot === 'orbit' || shot === 'poster' ? wideOrbit : wide
-    return base + (small ? 'compact/' : '') + (framing.matches ? 'wide/' : 'tall/') + state.sun + '/' + shot
+    const framing = shot === 'approach' || shot === 'scenic' || shot === 'poster' ? wideLandscape : wide
+    const name = shot + (camera === 'main' ? '' : '-' + camera)
+    return base + (small ? 'compact/' : '') + (framing.matches ? 'wide/' : 'tall/') + state.sun + '/' + name
   }
 
-  function prepare(shot) {
+  function matches(video) {
+    return video.src.endsWith(path(video.dataset.shot, video.dataset.camera) + '.mp4')
+  }
+
+  function prepare(shot, camera = 'main') {
     const video = document.createElement('video')
     video.muted = video.defaultMuted = video.playsInline = true
     video.disablePictureInPicture = video.disableRemotePlayback = true
     video.dataset.shot = shot
-    video.loop = atRest(shot)
+    video.dataset.camera = camera
+    video.dataset.sun = state.sun
+    video.loop = looping(shot)
     video.preload = 'auto'
-    video.src = path(shot) + '.mp4'
+    video.onerror = () => failed(video)
+    video.onplaying = () => playing(video)
+    video.onended = () => ended(video)
+    video.onwaiting = () => {
+      if (video !== active || stopped()) return
+      buffer(true)
+      // 待机音轨自成循环，视频回到首帧时不重启声音。
+      if (visible === video && !atRest(shot)) quiet()
+    }
+    video.onprogress = video.ontimeupdate = () => {
+      if (video === active && video === visible && !stopped()) update()
+    }
+    video.src = path(shot, camera) + '.mp4'
     return video
   }
 
@@ -67,7 +112,59 @@ export function createPlayer(stage, base, state, leave) {
   function buffer(loading) {
     clearTimeout(timer)
     state.loading = loading
-    if (loading && !stopped()) timer = setTimeout(() => leave(false), 12000)
+    if (loading && !stopped()) timer = setTimeout(() => failed(active), 12000)
+  }
+
+  function dropStandby() {
+    clearTimeout(standbyTimer)
+    release(standby)
+    standby = null
+  }
+
+  function failed(video) {
+    if (signal.aborted) return
+    if (video === standby) {
+      // 候选机位不可用时继续播放旧片，避免每个 timeupdate 都重发同一请求。
+      unavailable.add(path(video.dataset.shot, video.dataset.camera))
+      dropStandby()
+      elapsed = 0
+      return
+    }
+    if (video !== active) return
+    if (visible?.dataset.shot === state.shot) {
+      // 转场期间解码失败，撤回到尚未释放的机位或画幅。
+      if (video === visible && fade && !fade.last.error) {
+        if (fade.last.dataset.camera !== video.dataset.camera) {
+          unavailable.add(path(state.shot, video.dataset.camera))
+          elapsed = 0
+        }
+        visible = fade.last
+        finishFade(true)
+        previousTime = visible.currentTime
+      }
+      if (video !== visible) {
+        // 新画面可能已开始预载另一套昼夜素材。
+        dropStandby()
+        release(video)
+        active = visible
+        state.sun = visible.dataset.sun
+        if (queued && !matches(queued)) {
+          release(queued)
+          queued = null
+        }
+        if (visible.error) return leave(false)
+        if (!atRest(state.shot)) quiet()
+        buffer(false)
+        play()
+        return
+      }
+      if (video.dataset.camera !== 'main') {
+        unavailable.add(path(state.shot, video.dataset.camera))
+        cue(state.shot)
+        return
+      }
+    }
+    leave(false)
   }
 
   function sync() {
@@ -86,20 +183,31 @@ export function createPlayer(stage, base, state, leave) {
   function pause() {
     active?.pause()
     if (visible !== active) visible?.pause()
+    standby?.pause()
+    fade?.last.pause()
+    fade?.animation.pause()
     quiet()
     clearTimeout(timer)
+    clearTimeout(standbyTimer)
+    // 预载好的下一段可能不会再触发 canplay。
+    if (state.paused && active) ready(active)
   }
 
   function play() {
     if (stopped()) return
     const video = active
-    if (video.error) return leave(false)
+    if (video.error) return failed(video)
+    if (fade?.animation.playState === 'paused') fade.animation.play()
+    if (video.ended) {
+      if (needsAudio && state.shot === 'approach') sync()
+      return ended(video)
+    }
     if (!video.paused && video.readyState >= 3) return
     buffer(true)
     video.play().catch((error) => {
-      if (video !== active || signal.aborted || stopped()) return
+      if (video !== active || stopped()) return
       if (error.name === 'AbortError' && !video.paused) return
-      if (error.name !== 'NotAllowedError') return leave(false)
+      if (error.name !== 'NotAllowedError') return failed(video)
       // 低电量模式等环境可能拦下自动播放，此时保留海报，等一次手势。
       state.paused = true
       pause()
@@ -107,96 +215,161 @@ export function createPlayer(stage, base, state, leave) {
     })
   }
 
-  function cue(shot) {
-    const oldShot = state.shot
+  function cue(shot, camera = 'main') {
     const same = visible?.dataset.shot === shot
-    const url = path(shot)
+    const url = path(shot, camera) + '.mp4'
+    dropStandby()
     if (active && active !== visible) release(active)
+    // 连续切换又回到原片时，复用仍在屏幕上的视频。
+    if (same && !visible.error && visible.src.endsWith(url)) {
+      active = visible
+      buffer(false)
+      return play()
+    }
     // 转屏时让点火和加速的声音跟着画面停下，等新机位就绪再从原处接上。
     if (same && !atRest(shot)) quiet()
-    if (queued && !queued.src.endsWith(url + '.mp4')) {
+    if (queued && (queued.error || !matches(queued))) {
       release(queued)
       queued = null
     }
-    const video = active = queued || prepare(shot)
-    queued = null
-    // 弱网下刚看到车就点击时，下一段可能还没缓冲。让环拍继续，能切镜时再停。
-    // 换画幅和换昼夜需要对齐时间，所以仍然定格在原帧。
-    const outgoing = visible
-    if (outgoing && !same && atRest(outgoing.dataset.shot) && video.readyState < 3) {
-      video.oncanplay = () => {
-        outgoing.pause()
-        video.oncanplay = null
-      }
-    } else outgoing?.pause()
+    const video = active = queued?.src.endsWith(url) ? queued : prepare(shot, camera)
+    if (video === queued) queued = null
+    // 弱网下提前点火或出发，等下一段能播再停。切换昼夜和画幅则定格对齐。
+    if (same || !atRest(visible?.dataset.shot)) visible?.pause()
     state.shot = shot
-    state.covered = false
-    if (shot === 'launch') video.ontimeupdate = () => { state.covered = video.currentTime > 6.36 }
+    if (!same) state.covered = false
     if (same) {
       const matchTime = visible.currentTime
       video.onloadedmetadata = () => { video.currentTime = Math.min(matchTime, video.duration - 0.04) }
-      video.onseeked = () => {
-        if (state.paused && active === video && video !== visible && !signal.aborted) show()
-      }
     } else if (!visible) {
       video.poster = path('poster') + '.webp'
     }
+    video.oncanplay = video.onseeked = () => ready(video)
     stage.prepend(video)
-    const cut = performance.now()
-    video.onerror = () => { if (video === active) leave(false) }
-    video.onwaiting = () => {
-      if (video !== active || stopped()) return
-      buffer(true)
-      // 两段待机和音轨的循环长度不同，视频回到首帧时不用重新启动声音。
-      if (visible === video && !atRest(shot)) quiet()
-    }
-    function show() {
-      const last = visible
-      visible = video
-      // 昼夜切换沿用当前机位，轻轻叠化。运镜本身的切点则要干脆。
-      if (same && !reduce.matches) {
-        const fade = last.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: 'forwards' })
-        fade.onfinish = () => release(last)
-      } else release(last)
-      if (next[shot]) {
-        // 先保证当前镜头有缓冲，再安排下一段。限速时避免视频和音轨同时抢带宽。
-        const prepareNext = () => {
-          if (video !== active || stopped()) return
-          const ranges = video.buffered
-          const short = shot === 'ignition'
-          if (video.currentTime < (short ? 1.9 : 1.25) &&
-              (!ranges.length || ranges.end(0) < (short ? video.duration - .1 : 1.6))) return
-          video.onprogress = video.ontimeupdate = null
-          queued = prepare(next[shot])
-          if (shot === 'idle' && !state.muted) sound.preloadLaunch()
-        }
-        video.onprogress = video.ontimeupdate = prepareNext
-        prepareNext()
-      }
-    }
-    video.onplaying = () => {
-      if (video !== active) return
-      if (stopped()) return pause()
-      buffer(false)
-      const firstFrame = video !== visible
-      if (firstFrame) show()
-      // 正常播放时点火已在 AudioContext 里紧接着排好了怠速。
-      const seamless = oldShot === 'ignition' && shot === 'idle' && sound.idleScheduled && performance.now() - cut < 100
-      if (needsAudio || (firstFrame && !seamless && !(same && atRest(shot)))) sync()
-    }
-    video.onended = () => {
-      if (video !== active || signal.aborted) return
-      if (shot === 'launch') leave(true)
-      else if (shot === 'ignition') cue('idle')
-    }
-    if (compact && !visible && shot === 'orbit' && document.fonts?.status === 'loading') {
+    if (compact && !visible && shot === 'approach' && document.fonts?.status === 'loading') {
       buffer(true)
       document.fonts.ready.then(() => { if (video === active) play() })
     } else play()
   }
 
+  function ready(video) {
+    if (video !== active || video === visible || video.seeking || signal.aborted || video.readyState < 2) return
+    const same = visible?.dataset.shot === state.shot
+    // 跨镜头等首帧时也能暂停、切昼夜。不要让上一段的末帧挡住已就绪的画面。
+    if (state.paused) {
+      buffer(false)
+      show(video, same ? 240 : 0)
+    } else if (same && !stopped() && !video.paused && video.readyState >= 3) playing(video)
+  }
+
+  function finishFade(keepLast = false) {
+    if (!fade) return
+    fade.animation.onfinish = null
+    fade.animation.cancel()
+    if (keepLast) fade.last.hidden = false
+    else release(fade.last)
+    fade = null
+  }
+
+  function show(video, duration) {
+    finishFade()
+    const last = visible
+    visible = video
+    if (!last || last.dataset.shot !== state.shot || last.dataset.camera !== video.dataset.camera) elapsed = 0
+    previousTime = video.currentTime
+    if (last?.animate && duration && !reduce.matches) {
+      const timing = { duration, fill: 'forwards', easing: 'ease-in-out' }
+      const animation = last.dataset.camera === video.dataset.camera
+        ? last.animate([{ opacity: 1 }, { opacity: 0 }], timing)
+        : changeCamera(last, video, timing)
+      fade = { last, animation }
+      animation.onfinish = () => finishFade()
+    } else release(last)
+    if (!stopped()) update()
+  }
+
+  function playing(video) {
+    if (stopped()) return video.pause()
+    if (video === standby) {
+      // 自动换片沿用声音和点火/出发预载，只在新片确实开播后交接。
+      clearTimeout(standbyTimer)
+      standby = null
+      active = video
+      const sameShot = state.shot === video.dataset.shot
+      state.shot = video.dataset.shot
+      buffer(false)
+      show(video, sameShot ? 1200 : 0)
+      return
+    }
+    if (video !== active || (video !== visible && video.seeking)) return
+    buffer(false)
+    const oldShot = visible?.dataset.shot
+    const firstFrame = video !== visible
+    const same = oldShot === state.shot
+    if (firstFrame) show(video, same ? 240 : 0)
+    else update()
+    // 正常播放时点火声后已经紧接着排好了怠速。
+    const seamless = oldShot === 'ignition' && state.shot === 'idle' && sound.idleScheduled
+    if (needsAudio || (firstFrame && !seamless && !(same && atRest(state.shot)))) sync()
+  }
+
+  function ended(video) {
+    if (video !== active || stopped()) return
+    if (state.shot === 'launch') leave(true)
+    else if (state.shot === 'ignition') cue('idle')
+    else if (state.shot === 'approach') update()
+  }
+
+  function update() {
+    const { shot, camera } = active.dataset
+    const { currentTime, duration, buffered } = active
+    if (shot === 'launch') {
+      state.covered = currentTime > 6.36
+      return
+    }
+    // 先保证当前镜头，再预备点火、怠速或出发，待机机位最后按需加载。
+    if (!queued) {
+      const short = shot === 'ignition'
+      if (currentTime < (short ? 1.9 : 1.25) &&
+          (!buffered.length || buffered.end(0) < (short ? duration - .1 : 1.6))) return
+      queued = prepare(next[shot])
+      if (shot === 'idle' && !state.muted) sound.preloadLaunch()
+    }
+    if (!atRest(shot)) return
+    if (shot === 'approach') {
+      if (duration - currentTime > 12 || unavailable.has(path('scenic'))) return
+      if (!standby) standby = prepare('scenic')
+      if (!active.ended) return
+    } else {
+      // 从媒体时间累计实际播放量，原生循环时只补上跨过片尾的时间。
+      const delta = currentTime - previousTime
+      elapsed += delta < -duration / 2 ? duration + delta : Math.max(0, delta)
+      previousTime = currentTime
+      if (elapsed < (cameraLoops - 1) * duration) return
+      if (!standby) {
+        const index = cameras.indexOf(camera)
+        for (let offset = 1; offset < cameras.length; offset++) {
+          const candidate = cameras[(index + offset) % cameras.length]
+          if (unavailable.has(path(shot, candidate))) continue
+          standby = prepare(shot, candidate)
+          break
+        }
+      }
+      if (elapsed < cameraLoops * duration || !standby) return
+    }
+    if (!standby.paused) return
+    const video = standby
+    if (!video.parentNode) stage.prepend(video)
+    clearTimeout(standbyTimer)
+    standbyTimer = setTimeout(() => failed(video), 12000)
+    video.play().catch((error) => {
+      if (error.name === 'AbortError' && !video.paused) return
+      if (video === standby && !stopped()) failed(video)
+    })
+  }
+
   function prime() {
-    if (!stopped() && !state.muted && state.shot === 'orbit') sound.unlock('ignition')
+    if (!stopped() && !state.muted && next[state.shot] === 'ignition') sound.unlock('ignition')
   }
 
   function advance() {
@@ -208,6 +381,7 @@ export function createPlayer(stage, base, state, leave) {
   }
 
   function togglePause() {
+    if (signal.aborted) return
     state.paused = !state.paused
     if (state.paused) pause()
     else {
@@ -217,6 +391,7 @@ export function createPlayer(stage, base, state, leave) {
   }
 
   function toggleSound() {
+    if (signal.aborted) return
     state.muted = !state.muted
     if (state.muted) quiet()
     else {
@@ -226,9 +401,9 @@ export function createPlayer(stage, base, state, leave) {
   }
 
   function toggleSun() {
-    if (!atRest(state.shot)) return
+    if (signal.aborted || !atRest(state.shot)) return
     state.sun = state.sun === 'day' ? 'night' : 'day'
-    cue(state.shot)
+    cue(state.shot, active.dataset.camera)
   }
 
   function visibility() {
@@ -239,8 +414,8 @@ export function createPlayer(stage, base, state, leave) {
 
   function reframe() {
     // 同一次转屏可能越过两处分界。只替换画幅确实发生变化的镜头。
-    if (!active.src.endsWith(path(state.shot) + '.mp4')) return cue(state.shot)
-    if (queued && !queued.src.endsWith(path(queued.dataset.shot) + '.mp4')) {
+    if (!matches(active)) return cue(state.shot, active.dataset.camera)
+    if (queued && !matches(queued)) {
       const shot = queued.dataset.shot
       release(queued)
       queued = prepare(shot)
@@ -255,15 +430,17 @@ export function createPlayer(stage, base, state, leave) {
   function dispose() {
     stop()
     sound.dispose()
+    finishFade()
+    dropStandby()
     release(queued)
     for (const video of [...stage.children]) release(video)
   }
 
   document.addEventListener('visibilitychange', visibility, { signal })
-  wideOrbit.addEventListener('change', reframe, { signal })
+  wideLandscape.addEventListener('change', reframe, { signal })
   wide.addEventListener('change', reframe, { signal })
   reduce.addEventListener('change', (e) => { if (e.matches) leave(false) }, { signal })
   window.addEventListener('hashchange', () => { if (location.hash) leave(false) }, { signal })
-  cue('orbit')
+  cue('approach')
   return { prime, advance, togglePause, toggleSound, toggleSun, stop, dispose }
 }

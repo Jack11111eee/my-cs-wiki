@@ -19,6 +19,7 @@ html.screening { overflow: hidden; }
 .alpine:not([open]) { display: none; }
 .alpine-screen, .alpine-shade, .alpine-screen video, .alpine-start { position: absolute; inset: 0; width: 100%; height: 100%; }
 .alpine-screen video { object-fit: cover; pointer-events: none; }
+.alpine-screen video[hidden] { display: none; }
 .alpine-shade {
   background:
     linear-gradient(to bottom, rgb(12 16 23 / 59%), transparent 23%, transparent 63%, rgb(6 9 14 / 83%)),
@@ -96,11 +97,14 @@ html.screening { overflow: hidden; }
 .alpine.rolling .alpine-caption, .alpine.rolling .alpine-signature,
 .alpine.rolling:not(.paused) .alpine-action { opacity: 0; transform: translateY(9px); }
 .alpine.rolling .alpine-shade { opacity: .28; }
-.alpine.rolling:not(.paused, .covered) .alpine-controls:not(:hover, :focus-within) { opacity: .68; }
-.alpine.rolling.covered:not(.paused) .alpine-controls { opacity: 0; }
-.alpine.rolling .alpine-dial::after, .alpine.paused .alpine-dial::after { animation: none; opacity: 0; }
+.alpine.rolling:not(.paused, .immersive) .alpine-controls:not(:hover, :focus-within) { opacity: .68; }
+/* 净屏后保留键盘导航，让指针落在对话框上，避免误触透明的整屏按钮。 */
+.alpine.immersive { cursor: none; touch-action: manipulation; }
+.alpine.immersive * { pointer-events: none; }
+.alpine.immersive :is(.alpine-shade, .alpine-signature, .alpine-caption, .alpine-action, .alpine-controls) { opacity: 0; }
+.alpine:is(.rolling, .paused, .immersive) .alpine-dial::after { animation: none; opacity: 0; }
 .alpine-loading { display: none; position: absolute; width: 52px; height: 2px; left: calc(50% - 26px); bottom: 12px; background: var(--gold); opacity: 0; pointer-events: none; }
-.alpine.loading:not(.paused) .alpine-loading { display: block; animation: alpine-wait 1.4s .55s ease-in-out infinite; }
+.alpine.loading:not(.paused):is(.rolling, :not(.immersive)) .alpine-loading { display: block; animation: alpine-wait 1.4s .55s ease-in-out infinite; }
 .alpine.arrived, .alpine.skipped { pointer-events: none; opacity: 0; transition: opacity .72s ease-in-out; }
 .alpine.skipped { transition-duration: .22s; }
 @keyframes alpine-pulse { from { transform: scale(.96); opacity: .65; } 74%, to { transform: scale(1.65); opacity: 0; } }
@@ -112,7 +116,7 @@ html.screening { overflow: hidden; }
   .alpine-controls button:hover { background: rgb(255 255 255 / 15%); }
   .alpine-controls .alpine-skip:hover { color: var(--gold); background: transparent; }
   .alpine-skip:hover svg { transform: translateX(4px); }
-  .alpine[data-shot="orbit"] .alpine-action:hover .alpine-scale { transform: rotate(60deg); }
+  .alpine:is([data-shot="approach"], [data-shot="scenic"]) .alpine-action:hover .alpine-scale { transform: rotate(60deg); }
   .alpine[data-shot="idle"] .alpine-action:hover .alpine-scale { transform: rotate(180deg); }
   .alpine-action:hover .alpine-dial::before { background: rgb(255 174 64 / 28%); }
 }

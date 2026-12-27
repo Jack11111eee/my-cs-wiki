@@ -49,7 +49,7 @@ export function createSound(compact) {
     try {
       if (!ctx) open()
       if (ctx.state !== 'running') ctx.resume().catch(() => {})
-      if (cue && cue !== 'orbit') load(cue)
+      if (tracks[cue]) load(cue)
     } catch { /* 无音频设备时照常放映 */ }
   }
 
@@ -59,7 +59,11 @@ export function createSound(compact) {
         .then((r) => r.ok ? r.arrayBuffer() : null)
         .then((bytes) => bytes && ctx.decodeAudioData(bytes))
         .catch(() => null)
-      clips.set(name, Promise.all([clip, output]).then(([decoded]) => decoded))
+      clips.set(name, Promise.all([clip, output]).then(([decoded]) => {
+        // 预载失败后，允许下次操作再试一次。
+        if (!decoded) clips.delete(name)
+        return decoded
+      }))
     }
     return clips.get(name)
   }
@@ -106,7 +110,7 @@ export function createSound(compact) {
         if (id === revision) play(clip, true, ctx.currentTime, ctx.currentTime, 0.2)
       })
     }
-    if (shot === 'orbit') return ambience()
+    if (shot === 'approach' || shot === 'scenic') return ambience()
     if (shot === 'ignition') {
       // 让点火声先抵达，避免短镜头里同时下载全部音轨。
       const start = await load('ignition')
