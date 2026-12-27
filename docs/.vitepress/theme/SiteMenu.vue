@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useData, useRouter, withBase } from 'vitepress'
 import { MODULES, noteIndex } from './modules.js'
-import { $$, hero, useKit } from './motion.js'
+import { $$, useKit } from './motion.js'
 
 const emit = defineEmits(['light', 'replay'])
 defineProps({ dark: Boolean })
@@ -17,25 +17,33 @@ const number = (n) => String(n).padStart(2, '0')
 const position = computed(() => current.value < 0 ? '' : `${number(current.value + 1)} / ${number(entries.value.length)}`)
 const trigger = ref(null), panel = ref(null), body = ref(null)
 
-let lastY = 0, sections = [], observer
+let lastY = 0, sections = [], observer, endTarget
+const atEnd = () => scrollY + innerHeight >= document.documentElement.scrollHeight - 2
 // 按每条标题经过视口上方的位置更新目录。折叠旧稿和字体切换后也按实际位置判断。
 function locate() {
-  if (sections.length && scrollY + innerHeight >= document.documentElement.scrollHeight - 2) {
-    current.value = sections.length - 1
+  if (sections.length && atEnd()) {
+    // 高屏上相邻的短条目可能停在同一处，优先保留刚点过的标题。
+    const chosen = sections.indexOf(endTarget)
+    current.value = chosen >= 0 ? chosen : sections.length - 1
     return
   }
+  endTarget = null
   const line = Math.min(innerHeight * .32, 245)
   current.value = sections.findLastIndex((section) => section.getBoundingClientRect().top <= line)
 }
 function track(event) {
   const y = Math.max(0, scrollY), d = y - lastY
-  if (event && Math.abs(d) < 5 && y > 5) return
+  if (event && Math.abs(d) < 5 && y > 5 && !atEnd()) return
   lastY = y
   if (sections.length) locate()
-  const on = home.value ? !!hero.reading?.(y) : y > 24
+  const on = y > 24
   const root = document.documentElement
   root.classList.toggle('bar-away', !!event && on && d > 0 && !open.value)
   root.classList.toggle('bar-over', on)
+}
+function arrive(focus) {
+  endTarget = focus?.closest('.note')
+  track()
 }
 function readPage() {
   observer?.disconnect()
@@ -43,7 +51,7 @@ function readPage() {
   const article = document.querySelector('.read')
   if (article) observer?.observe(article)
   current.value = -1
-  track()
+  arrive()
 }
 watch(page, readPage, { flush: 'post' })
 onMounted(() => {
@@ -96,7 +104,7 @@ function replay() {
   close()
   emit('replay')
 }
-defineExpose({ close, arrive: track })
+defineExpose({ close, arrive, currentHeading: () => sections[current.value]?.querySelector('h2') })
 </script>
 
 <template>

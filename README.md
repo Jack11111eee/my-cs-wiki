@@ -22,7 +22,7 @@
 ## 改内容
 
 - 首页的文字在 `docs/index.md`，每条心得在 `docs/insights/*.md` 的 `notes` 里：`title` 短标题、`body` 正文、`old: true` 折叠在上一条下面、`id` 链接锚点（可不填）。也可以 `npm run admin` 打开本地后台改。
-- 模块的名字、顺序和首页选文在 `docs/.vitepress/theme/modules.js`。每组的 `pick` 填对应条目的 `id`，标题和条数从正文自动读取。选文移除或折叠后会显示该组第一条。
+- 模块的名字和顺序在 `docs/.vitepress/theme/modules.js`。首页目录展开后可直接跳到任一条，也可以阅读整组。标题、链接和条数从各组正文自动读取，历史版本不单独计数。
 - 字体是思源宋体和思源黑体。`docs/public/fonts/` 里两份只裁了现有文章用到的字，先加载；新写的生字由完整字库按需补上，不用手动处理。
 
 ## 维护

@@ -6,13 +6,12 @@
 }
 .bar > * { pointer-events: auto; color: var(--ink); transition: color .18s; }
 .bar::before {
-  content: ''; position: absolute; z-index: -1; inset: -26px calc(-1 * var(--edge)) -30px;
-  background: linear-gradient(var(--paper) 68%, transparent); opacity: 0; transition: opacity .22s;
+  content: ''; position: absolute; z-index: -1; inset: -26px calc(-1 * var(--edge)) -54px;
+  background: linear-gradient(var(--paper) 50%, color-mix(in srgb, var(--paper) 87%, transparent) 59%, transparent 97%);
+  opacity: 0; transition: opacity .22s;
 }
-.bar-over .bar::before { opacity: 1; transition: none; }
+.bar-over:not(.bar-away) .bar::before, .bar-over .bar:has(:focus-visible)::before { opacity: 1; transition: none; }
 .bar-away .bar:not(:has(:focus-visible)) { transform: translateY(-180%); }
-.bar .on-bright { color: var(--night); }
-.bar .on-bright:focus-visible { outline-color: var(--night); }
 html:not(.js) .bar { position: absolute; }
 .home { flex: none; font-size: 16px; line-height: 1; font-weight: 500; text-decoration: none; padding: 16px 0; }
 .bar button, .menu button { border: 0; background: none; padding: 0; min-height: 44px; cursor: pointer; }
@@ -63,22 +62,27 @@ html.menu-open { overflow: hidden; }
 .menu-title h2 { font-size: clamp(34px, min(4vw, 6svh), 48px); }
 .menu-title span { color: var(--soft); font-size: 15px; }
 .menu :is(ul, ol) { padding: 0; list-style: none; font-family: var(--serif); font-feature-settings: 'palt'; }
-.menu li a {
-  display: block; position: relative; padding: .53em 0 .53em 1em; min-height: 44px; line-height: 1.52;
+.menu-site li a {
+  display: block; position: relative; padding: .08em 0 .08em .73em; min-height: 44px; line-height: 1.52;
   overflow-wrap: anywhere; text-decoration: none; transition: color .2s;
 }
-.menu li a::before {
-  content: ''; position: absolute; top: .82em; left: 0; width: .18em; height: .95em;
+.menu-site li a::before {
+  content: ''; position: absolute; top: .37em; left: 0; width: .18em; height: .95em;
   background: var(--amber); transform: scaleY(0); transition: transform .2s;
 }
-.menu-notes { font-size: clamp(18px, min(1.6vw, 2.7svh), 22px); color: var(--soft); }
-.menu-site { margin: auto 0 0; font-size: clamp(32px, min(4.1vw, 6.9svh), 54px); font-weight: 300; letter-spacing: -.02em; }
-.menu-site li a { padding: .08em 0 .08em .73em; }
-.menu-site li a::before { top: .37em; }
-.menu li a:is([aria-current], :hover, :focus-visible) { color: var(--ink); }
-.menu li a:is([aria-current], :focus-visible)::before { transform: none; }
+.menu-notes { counter-reset: entry; }
+.menu-notes li { counter-increment: entry; }
+.menu .menu-notes a { grid-template-columns: 1.45rem 1fr; font-size: clamp(18px, min(1.6vw, 2.7svh), 21px); padding-block: .57em; }
+.menu .menu-notes a:is([aria-current], :focus-visible),
+.menu .menu-notes a:is([aria-current], :focus-visible)::before { color: var(--accent); }
 @media (hover: hover) {
-  .menu li a:not([aria-current]):hover::before { transform: scaleY(.55); }
+  .menu .menu-notes a:hover, .menu .menu-notes a:hover::before { color: var(--accent); }
+}
+.menu-site { margin: auto 0 0; font-size: clamp(32px, min(4.1vw, 6.9svh), 54px); font-weight: 300; letter-spacing: -.02em; }
+.menu-site li a:is([aria-current], :hover, :focus-visible) { color: var(--ink); }
+.menu-site li a:is([aria-current], :focus-visible)::before { transform: none; }
+@media (hover: hover) {
+  .menu-site li a:not([aria-current]):hover::before { transform: scaleY(.55); }
 }
 .menu-tools {
   justify-content: space-between; margin-top: 6px; border-top: 1px solid var(--line);
@@ -111,6 +115,6 @@ html.menu-open { overflow: hidden; }
   .menu-title { padding: 0 0 8px; margin-bottom: 2px; }
   .menu-title h2 { font-size: 27px; }
   .menu-site { font-size: clamp(24px, 6.3svh, 32px); }
-  .menu-notes li a { padding-block: .46em; }
+  .menu .menu-notes a { padding-block: .46em; }
   .menu-tools { margin-top: 2px; padding-block: 4px max(6px, env(safe-area-inset-bottom)); }
 }

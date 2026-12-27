@@ -1,12 +1,12 @@
-/* 三种颜色：米白、墨、琥珀。--warm 只在底色过渡到琥珀时出现。 */
+/* 纸、墨和琥珀。铜色用于纸面上的强调文字。 */
 :root {
   --paper: #faf5f2;
   --ink: #18190f;
   --soft: #62625a;
   --line: rgb(24 25 15 / 0.14);
   --wash: rgb(24 25 15 / 0.05);
-  --warm: #fec091;
-  --night: #18190f;                /* 琥珀和蜜桃上的字，开灯关灯都是墨色 */
+  --accent: #8f501b;
+  --night: #18190f;
   --day: #faf5f2;                  /* 黑底上的字 */
   --amber: #fea800;
   --edge: clamp(20px, 4vw, 72px);
@@ -20,7 +20,7 @@
   --soft: #a9a499;
   --line: rgb(242 233 225 / 0.18);
   --wash: rgb(242 233 225 / 0.06);
-  --warm: #f0a566;
+  --accent: #eab678;
   color-scheme: dark;
 }
 
@@ -40,7 +40,7 @@ html {
 
 html { overscroll-behavior: none; }
 body { overflow-x: clip; }
-main { outline: none; }
+main:focus { outline: none; }
 button { font: inherit; color: inherit; }
 a { color: inherit; }
 ::selection { background: var(--amber); color: var(--night); }
@@ -63,8 +63,7 @@ h1, h2, .lead {
 .cur { display: inline-block; width: 0.42em; height: 1em; background: var(--amber); }
 
 /* 换页时的纸色遮罩 */
-.wipe { position: fixed; z-index: 25; inset: 0; display: flex; flex-direction: column; pointer-events: none; }
-.wipe i { flex: 1; background: var(--paper); transform: scaleY(0); transform-origin: 50% 0; margin-bottom: -1px; }
+.wipe { position: fixed; z-index: 25; inset: 0; background: var(--paper); opacity: 0; pointer-events: none; }
 
 /* 链接下划线：从左长出，离开时往右收 */
 .grow {

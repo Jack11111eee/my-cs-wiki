@@ -34,11 +34,25 @@ function destination(hash) {
   try { return document.getElementById(decodeURIComponent(hash.slice(1))) } catch { return null }
 }
 
-// VitePress 记录跨页跳转时的卷动位置。另记一次点击来自哪里，后退时让 Tab 从那里接着走。
+// 每次访问分别记录。连续两次从「全部目录」进入笔记，展开的组可以不同。
 const visits = new Map()
-let here, traveling = false, frame
-function remember(link) {
-  if (here) visits.set(here, { y: scrollY, link: link?.closest('main') ? link.href : null })
+const readingPoints = () => $$('main a[href], main summary, .note h2')
+let here, serial = Date.now(), traveling = false, frame
+function push(href) {
+  if (new URL(href, location.href).href === location.href) return
+  history.replaceState({ ...history.state, reading: here, scrollPosition: scrollY }, '')
+  history.pushState({ reading: ++serial }, '', href)
+}
+function remember(link = document.activeElement) {
+  if (!here) return
+  const point = link?.closest('main a[href], main summary') ?? menu.value.currentHeading()
+  const rect = point?.getBoundingClientRect()
+  const visible = rect?.height && rect.bottom > 0 && rect.top < innerHeight
+  visits.set(here, {
+    y: scrollY, folds: $$('main details').map((item) => item.open),
+    index: visible ? readingPoints().indexOf(point) : -1,
+    top: visible ? rect.top / innerHeight : 0,
+  })
 }
 function travel(event) {
   remember()
@@ -49,37 +63,42 @@ function travel(event) {
   // 在地址栏直接替换当前页面的 #锚点时，浏览器不带 state，VitePress 会跳过。
   if (!traveling) frame = requestAnimationFrame(land)
 }
-function restoredFocus(link) {
-  if (link) {
-    const from = $$('main a[href]').find((a) => a.href === link &&
-      a.getBoundingClientRect().bottom > 0 && a.getBoundingClientRect().top < innerHeight)
-    if (from) return from
-  }
-  return $$('.note h2, #where, .show-body #why-title').findLast((h) => h.getBoundingClientRect().top < innerHeight * .4)
-}
 function land() {
-  here = location.href
-  const previous = visits.get(here)
-  const saved = traveling ? history.state?.scrollPosition ?? previous?.y : null
+  here = history.state?.reading ?? location.href
+  const previous = traveling && visits.get(here)
+  const saved = traveling ? previous?.y ?? history.state?.scrollPosition : null
   traveling = false
+  const main = $('main')
   const to = destination(location.hash)
-  const offset = to ? parseFloat(getComputedStyle(to).scrollMarginTop) || 0 : 0
-  const y = to ? to.getBoundingClientRect().top + scrollY - offset : 0
-  useKit().goTo(saved ?? Math.max(0, y), true)
-  menu.value.arrive()
-  let focus = to
-  if (saved != null) focus = restoredFocus(previous?.link)
-  else if (to?.matches('.note')) focus = $('h2', to)
-  else if (to?.id === 'why') focus = $('#why-title')
-  focus ??= $('main')
-  focus?.focus({ preventScroll: true })
+  let focus = to, y = saved
+  if (previous) {
+    // 先还原折叠高度。宽窄屏的导语和目录高度不同，按原链接的相对位置校正。
+    main.classList.add('restoring')
+    $$('main details').forEach((item, i) => { item.open = !!previous.folds[i] })
+    focus = readingPoints()[previous.index]
+    const box = focus?.getBoundingClientRect()
+    if (box?.height) {
+      const top = Math.max(80, Math.min(previous.top * innerHeight, innerHeight - box.height - 8))
+      y = scrollY + box.top - top
+    } else focus = null
+  } else if (to) {
+    const offset = parseFloat(getComputedStyle(to).scrollMarginTop) || 0
+    y ??= to.getBoundingClientRect().top + scrollY - offset
+    if (to.matches('.note')) focus = $('h2', to)
+    else if (to.id === 'why') focus = $('#why-title')
+  }
+  useKit().goTo(Math.max(0, y ?? 0), true)
+  main.classList.remove('restoring')
+  menu.value.arrive(focus)
+  if (saved != null && !focus) {
+    focus = $$('.note h2, #where, #why-title').findLast((h) => h.getBoundingClientRect().top < innerHeight * .4)
+  }
+  focus ??= main
+  focus.focus({ preventScroll: true })
 }
 
 function jump(hash, search = '') {
-  if (hash !== location.hash || search !== location.search) {
-    history.replaceState({ ...history.state, scrollPosition: scrollY }, '')
-    history.pushState({}, '', location.pathname + search + hash)
-  }
+  push(location.pathname + search + hash)
   land()
 }
 function replay() {
@@ -147,22 +166,23 @@ async function copy(e) {
 
 onMounted(() => {
   const kit = useKit()
-  here = location.href
+  here = history.state?.reading ?? location.href
   dark.value = document.documentElement.classList.contains('dark')
 
   // 先显示裁好的正文，再由完整字库补生字。
   if (import.meta.env.PROD) for (const f of ['serif', 'sans'])
     document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: withBase(`/fonts/rest/${f}/index.css`) }))
 
-  const bars = $$('.wipe i')
+  const wipe = $('.wipe')
   router.onBeforeRouteChange = async (href) => {
     menu.value.close()
     kit.lenis?.reset()
-    if (kit.reduce) return
-    const direct = new URL(href, location.href).hash
-    await gsap.fromTo(bars, { scaleY: 0 }, {
-      scaleY: 1, duration: direct ? .17 : .29, stagger: .014, ease: 'power3.inOut',
-    })
+    if (!kit.reduce) {
+      const direct = new URL(href, location.href).hash
+      await gsap.to(wipe, { opacity: 1, duration: direct ? .12 : .18, ease: 'sine.inOut', overwrite: true })
+    }
+    // 这里拿到的是 VitePress 规范化后的地址。先写入阅读记录，路由就不会再另推一条。
+    push(href)
   }
   router.onAfterRouteChange = async () => {
     await nextTick()
@@ -170,7 +190,7 @@ onMounted(() => {
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
       land()
-      gsap.set(bars, { scaleY: 0 })
+      gsap.to(wipe, { opacity: 0, duration: kit.reduce ? 0 : .22, ease: 'sine.out', overwrite: true })
     })
   }
   if (location.hash) nextTick(() => { frame = requestAnimationFrame(land) })
@@ -191,7 +211,7 @@ onBeforeUnmount(() => {
   <div class="site vp-raw">
     <canvas id="light" aria-hidden="true" />
     <SiteMenu ref="menu" :dark="dark" @light="toggleLight" @replay="replay" />
-    <div class="wipe" aria-hidden="true"><i v-for="n in 10" :key="n" /></div>
+    <div class="wipe" aria-hidden="true" />
     <component :is="view" ref="content" :key="page.relativePath" />
     <SiteFooter />
   </div>

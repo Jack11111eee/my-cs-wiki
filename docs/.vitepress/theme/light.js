@@ -1,8 +1,8 @@
 /* 窗影：一小段着色器，百叶窗条纹 + 窗框 + 一枝树叶。
-   画布只输出影子的透明度，底色由 CSS 决定；没有 WebGL 时页面照常，只是没有影子。 */
+   画布只画光影，纸色由 CSS 决定；没有 WebGL 时页面照常。 */
 const FRAG = `
 precision highp float;
-uniform vec2 uRes; uniform float uTime, uStrength, uOpen, uTilt, uDark;
+uniform vec2 uRes; uniform float uTime, uStrength, uOpen, uTilt, uDark, uSun;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){
 vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -52,11 +52,16 @@ shade *= mix(1.0, 0.16, smoothstep(0.0, 1.0, far));
 shade = 1.0 - (1.0 - shade) * (1.0 - branch * 0.8);
 float alpha = shade * uStrength + (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0;
 alpha = clamp(alpha, 0.0, 1.0) * step(0.0005, uStrength);
-// 开灯：纯黑加透明度，等于把底色压暗，不会偏色。关灯：反过来，只画漏进来的光
-float lit = (1.0 - slat) * (1.0 - frame * 0.7) * (1.0 - branch * 0.85) * (1.0 - smoothstep(0.0, 1.0, far)) * uStrength * 0.9;
-gl_FragColor = mix(vec4(0.0, 0.0, 0.0, alpha), vec4(vec3(1.0, 0.86, 0.68) * lit, lit), uDark);
+// 封面离开时，只有透过窗缝的光和附近的漫反射变暖。两种纸色共用同一道光。
+float ray = (1.0 - slat) * (1.0 - frame * 0.7) * (1.0 - branch * 0.85) * (1.0 - smoothstep(0.0, 1.0, far));
+float lit = ray * uStrength * 0.9;
+vec4 ink = mix(vec4(0.0, 0.0, 0.0, alpha), vec4(vec3(1.0, 0.86, 0.68) * lit, lit), uDark);
+vec2 d = gl_FragCoord.xy / uRes - vec2(0.85, 0.68);
+float warmth = uSun * (0.085 + 0.16 * ray) * exp(-2.25 * dot(d, d));
+vec3 sun = mix(vec3(1.0, 0.75, 0.43), vec3(1.0, 0.54, 0.20), uDark);
+gl_FragColor = ink * (1.0 - warmth) + vec4(sun * warmth, warmth);
 }`
-const state = { strength: 0, open: 0.5, tilt: 0, dark: 0 }
+const state = { strength: 0, open: 0.5, tilt: 0, dark: 0, sun: 0 }
 
 export function startLight(canvas, preference) {
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' })
@@ -75,7 +80,7 @@ export function startLight(canvas, preference) {
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'p')
   gl.vertexAttribPointer(gl.getAttribLocation(pr, 'p'), 2, gl.FLOAT, false, 0, 0)
   const u = (n) => gl.getUniformLocation(pr, n)
-  const U = { res: u('uRes'), time: u('uTime'), strength: u('uStrength'), open: u('uOpen'), tilt: u('uTilt'), dark: u('uDark') }
+  const U = { res: u('uRes'), time: u('uTime'), strength: u('uStrength'), open: u('uOpen'), tilt: u('uTilt'), dark: u('uDark'), sun: u('uSun') }
 
   const size = () => {
     canvas.width = innerWidth; canvas.height = innerHeight    // 影子本来就是虚的，1 倍分辨率足够
@@ -89,6 +94,7 @@ export function startLight(canvas, preference) {
     gl.uniform1f(U.strength, state.strength)
     gl.uniform1f(U.open, state.open)
     gl.uniform1f(U.dark, state.dark)
+    gl.uniform1f(U.sun, state.sun)
     gl.uniform1f(U.tilt, tilt + state.tilt)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     drawn = state.strength

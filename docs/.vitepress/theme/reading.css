@@ -1,38 +1,58 @@
-/* 题名和篇目共用一页，目录有多长就占多高。 */
-.reading .top {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); column-gap: 8vw;
-  align-items: end; min-height: 0; padding-block: clamp(112px, 17svh, 188px) 0;
+/* 组首和首页目录沿用同一张版心。篇目换行时，第二行与标题首字对齐。 */
+.chapter { padding-top: clamp(118px, 18svh, 192px); }
+.chapter-title { container-type: inline-size; }
+.back-index { display: flex; align-items: center; gap: .75em; width: fit-content; padding-block: 10px; color: var(--soft); font-size: 15px; line-height: 1.6; }
+.back-index::after { order: -1; width: 18px; height: 18px; rotate: 180deg; }
+.chapter h1 {
+  margin: .22em 0 0 -.045em; font-size: 7.8vw; font-size: min(20cqw, 112px);
+  font-weight: 260; letter-spacing: -.03em; line-height: 1.2;
 }
-.reading .top h1 { font-size: min((46vw - var(--edge)) / var(--n), 17vw); }
-.toc { list-style: none; padding: 0; }
-.toc a {
-  display: block; position: relative; text-decoration: none; padding: .34em 0; min-height: 44px;
-  font: 400 clamp(19px, min(1.7vw, 3svh), 30px)/1.5 var(--serif); font-feature-settings: 'palt'; text-wrap: pretty;
+.toc { list-style: none; padding: 0; counter-reset: entry; }
+.toc li { counter-increment: entry; border-bottom: 1px solid var(--line); }
+.chapter .toc { border-top: 1px solid var(--line); }
+.toc a, .menu-notes a {
+  display: grid; grid-template-columns: 1.8rem 1fr; align-items: baseline; gap: .65rem;
+  padding-block: .67em; min-height: 46px; text-decoration: none;
+  font: 400 clamp(19px, 1.62vw, 24px)/1.55 var(--serif); font-feature-settings: 'palt';
+  text-wrap: balance; overflow-wrap: anywhere; transition: color .22s;
 }
-.toc a::before, .note-heading::before {
-  content: ''; position: absolute; left: -.78em; top: .63em; width: .2em; height: .92em;
-  background: var(--amber); transform: scaleY(0); transform-origin: 50% 0;
-  transition: transform .24s cubic-bezier(.23, 1, .32, 1);
+.toc a::before, .menu-notes a::before, .note-heading::before {
+  content: counter(entry, decimal-leading-zero); white-space: nowrap;
+  font: 400 16px/1.45 var(--serif); font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: 'lnum', 'tnum'; color: var(--soft); transition: color .22s;
 }
-.toc a:is(:hover, :focus-visible)::before { transform: none; }
+.toc a:focus-visible, .toc a:focus-visible::before { color: var(--accent); }
+@media (hover: hover) {
+  .toc a:hover, .toc a:hover::before, .back-index:hover { color: var(--accent); }
+}
 
-/* 正文与锚点。标记跟随跳转焦点短暂出现，链接操作不占正文行宽。 */
-.read { width: min(720px, 100% - 2 * var(--edge)); margin: 0 auto; overflow-wrap: anywhere; }
-.note { margin-top: 5.2rem; }
-.note:first-child { margin-top: clamp(86px, 14svh, 144px); }
-.note-heading { position: relative; font-size: clamp(30px, 3.55vw, 46px); margin-bottom: .7em; }
-.note-heading h2 { font-size: inherit; }
-.note-heading::before { top: .22em; left: -.52em; height: .84em; width: .12em; }
-.note-heading:has(h2:focus)::before { animation: mark-location 2.4s ease-out; }
-@keyframes mark-location {
-  0%, 65% { transform: none; opacity: 1; }
-  100% { transform: none; opacity: 0; }
+/* 正文。序号挂在版心外，窄屏移到标题上方，与复制按钮共用一行。 */
+.read {
+  width: min(38em, 100% - 2 * var(--edge)); margin: 0 auto; counter-reset: entry;
+  overflow-wrap: anywhere; line-height: 1.95; letter-spacing: .01em;
 }
+.note { margin-top: clamp(78px, 10svh, 112px); counter-increment: entry; }
+.note:first-child { margin-top: clamp(96px, 16svh, 168px); }
+.note-heading {
+  --title-size: clamp(29px, 2.7vw, 36px);
+  position: relative; font-size: var(--title-size); margin-bottom: .63em;
+}
+.note-heading h2 { font-size: inherit; font-weight: 360; letter-spacing: -.01em; line-height: 1.44; }
+.note-heading:has(h2:focus-visible)::before, .menu-notes a[aria-current]::before {
+  text-decoration: underline; text-underline-offset: .24em;
+}
+.note-heading::before {
+  position: absolute; top: 0; right: calc(100% + 20px); line-height: calc(1.44 * var(--title-size));
+  padding-right: 2em; font-size: 18px; letter-spacing: .02em; color: var(--accent);
+  background: linear-gradient(currentColor, currentColor) 100% 50% / 1.25em 1px no-repeat;
+}
+.note :is(p, ul, ol) { color: color-mix(in srgb, var(--ink) 92%, var(--paper)); text-wrap: pretty; }
 .permalink {
-  position: absolute; top: calc(.625em - 22px); left: 100%;
+  position: absolute; top: calc(.72em - 22px); left: 100%;
   width: 44px; height: 44px; padding: 0; cursor: pointer; border: 0; border-radius: 50%;
-  display: grid; place-items: center; color: var(--soft); background: transparent; opacity: 0; transition: opacity .2s;
+  display: grid; place-items: center; color: var(--soft); background: transparent; opacity: 0; transition: opacity .2s, color .2s;
 }
+.permalink:is(:focus-visible, :hover, .feedback) { color: var(--accent); }
 .permalink svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .permalink span {
   opacity: 0; pointer-events: none; position: absolute; bottom: 100%; right: 0;
@@ -57,16 +77,17 @@
 .note .li { padding-left: 1.7em; text-indent: -1.7em; }
 .note .li + .li { margin-top: .45em; }
 .note .li b { display: inline-block; width: 1.7em; text-indent: 0; font-weight: 400; color: var(--soft); }
-.note p a { text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.note p a { text-underline-offset: .24em; text-decoration-thickness: 1px; text-decoration-color: var(--soft); }
+.note p a:is(:hover, :focus-visible), .aside a:is(:hover, :focus-visible) { color: var(--accent); }
 
 /* 提示词全文始终可选中，按钮状态变化不挤动首行。 */
-.prompt { --pad: clamp(20px, 3.2vw, 40px); background: var(--wash); border-radius: 22px; margin: 1.4em calc(-1 * var(--pad)); padding: 0 var(--pad) 1.8em; }
+.prompt { --pad: clamp(20px, 3.2vw, 40px); background: var(--wash); border-radius: 14px; margin: 1.4em calc(-1 * var(--pad)); padding: 0 var(--pad) 1.8em; }
 .prompt-head, .old-label { display: flex; align-items: center; justify-content: space-between; gap: .75em; font-size: 16px; border-bottom: 1px solid var(--line); }
 .prompt-head { padding: 13px 0; margin-bottom: 1em; }
 .prompt-head > span::before { content: ''; display: inline-block; margin-right: .7em; width: 3px; height: 1em; vertical-align: -.12em; background: var(--soft); }
 .prompt-head button {
   font-size: 15px; min-height: 44px; width: 8em; padding: .25em; border: 1px solid var(--soft);
-  border-radius: 11px; background: transparent; cursor: pointer; transition: background-color .2s, color .2s;
+  border-radius: 8px; background: transparent; cursor: pointer; transition: background-color .2s, color .2s;
 }
 .prompt-head button:is(:hover, :focus-visible, .feedback) { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .prompt-body { white-space: pre-wrap; }
@@ -87,35 +108,40 @@
 .old [open] summary::after { transform: translateY(.2em) rotate(225deg); }
 .old details > div { padding: 4px 0 30px; }
 
-/* 读完一组后可以接着看，也可以回到四个主题。 */
-.next { padding: clamp(114px, 21svh, 220px) var(--edge) 30px; display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 26px; }
-.next p { margin-bottom: .72em; color: var(--soft); }
+/* 读完一组以后，下一组和总目录留在正文两端。 */
+.next {
+  width: min(38em, 100% - 2 * var(--edge)); margin: clamp(92px, 17svh, 184px) auto 20px;
+  display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
+  border-top: 1px solid var(--line); padding-top: 32px; gap: 16px;
+}
+.next p, .next .grow { font-size: 16px; color: var(--soft); }
+.next p { margin-bottom: .8em; }
 .next .grow { padding-block: 8px; }
 .next-title {
-  font: 200 clamp(52px, 10vw, 192px)/1.2 var(--serif); letter-spacing: -.02em; text-decoration: none;
-  display: inline-block; margin-left: -.04em; background: linear-gradient(var(--amber), var(--amber)) 0 100% / 0 .04em no-repeat;
-  transition: background-size .5s cubic-bezier(.23, 1, .32, 1);
+  font: 300 clamp(42px, 4.2vw, 62px)/1.3 var(--serif); letter-spacing: -.02em;
+  display: inline-flex; align-items: center; gap: .48em; margin-left: -.04em;
 }
-.next-title:is(:hover, :focus-visible) { background-size: 100% .04em; }
+.next-title::after { width: .8em; height: .8em; }
 
-@media (max-width: 860px) {
-  .note-heading { padding-right: 34px; font-size: clamp(22px, min(7.1vw, (100vw - 74px) / 11), 36px); }
-  .note-heading::before { left: -12px; width: 3px; }
-  .permalink { left: auto; right: -10px; }
+@media (max-width: 880px) {
+  .note-heading { --title-size: clamp(23px, 6.25vw, 31px); padding-top: 44px; margin-bottom: .56em; }
+  .note-heading::before { left: 0; right: auto; line-height: 44px; font-size: 16px; }
+  .permalink { opacity: 1; left: auto; right: -10px; top: 0; }
   .permalink svg { width: 18px; }
-  .note, .note:first-child { margin-top: 4.5rem; }
-  .prompt { --pad: 18px; margin-inline: -9px; padding-bottom: 1.3em; border-radius: 18px; }
+  .permalink span { right: 100%; bottom: auto; }
+}
+@media (max-width: 860px) {
+  .chapter { row-gap: 32px; padding-top: clamp(74px, 10svh, 112px); }
+  .chapter h1 { font-size: min(17vw, 86px); }
+  .toc a { grid-template-columns: 1.5rem 1fr; gap: .5rem; font-size: 18px; padding-block: .59em; }
+  .toc a::before { font-size: 15px; }
+  .note, .note:first-child { margin-top: clamp(48px, 7svh, 72px); }
+  .prompt { --pad: 18px; margin-inline: -9px; padding-bottom: 1.3em; }
   .prompt-head { padding: 11px 0; }
-  .next { padding-top: 100px; font-size: 16px; }
-  .next-title { font-size: clamp(46px, 11.5vw, 84px); }
+  .next { font-size: 17px; margin-top: 82px; padding-top: 23px; }
+  .next p, .next .grow { font-size: 15px; }
+  .next-title { font-size: clamp(32px, 8.4vw, 48px); gap: .35em; }
 }
-@media (max-width: 860px) and (min-height: 561px), (max-width: 759px) {
-  .reading .top { grid-template-columns: 1fr; gap: clamp(30px, 5svh, 54px); padding-top: clamp(90px, 13svh, 144px); }
-  .reading .top h1 { font-size: min((100vw - 2 * var(--edge)) / var(--n), 120px); }
-}
-@media (max-height: 560px) {
-  .reading .top { padding-top: 74px; align-items: center; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .note-heading:has(h2:focus)::before { animation: none; transform: none; }
+@media (max-height: 559px) {
+  .chapter { padding-top: 70px; row-gap: 24px; }
 }

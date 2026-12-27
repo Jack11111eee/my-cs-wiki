@@ -1,14 +1,9 @@
 import { createContentLoader } from 'vitepress'
-import { MODULES, noteIndex } from './modules.js'
+import { noteIndex } from './modules.js'
 
-/* 首页只加载条数和选文标题。被选的条目归入旧稿时，回退到第一条。 */
+/* 首页只带上当前稿的标题和锚点，正文留在各组的页面。 */
 export default createContentLoader('insights/*.md', {
   transform: (pages) => Object.fromEntries(
-    pages.map(({ url, frontmatter }) => {
-      const link = url.replace(/\.html$/, '')
-      const pick = MODULES.find((m) => m.link === link)?.pick
-      const notes = noteIndex(frontmatter.notes)
-      return [link, { count: notes.length, first: notes.find((n) => n.id === pick) ?? notes[0] }]
-    }),
+    pages.map(({ url, frontmatter }) => [url.replace(/\.html$/, ''), noteIndex(frontmatter.notes)]),
   ),
 })

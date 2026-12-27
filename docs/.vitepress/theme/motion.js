@@ -10,9 +10,6 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)]
 /* 影子浓淡，阅读页更淡 */
 export const SHADE = { home: 0.115, page: 0.08 }
 
-/* 首页文字正从顶栏底下经过时收起顶栏。 */
-export const hero = { reading: null }
-
 /* 只在浏览器里、只建一次。页面组件比外层布局先挂载，所以谁先用到谁来建 */
 let kit
 export function useKit() {
@@ -37,7 +34,7 @@ export function useKit() {
     if (!lenis) { scrollTo(0, y); return }
     if (now) lenis.reset()
     lenis.resize()                                     // 刚换过页时它还记着上一页的长度，会把目标截短
-    lenis.scrollTo(y, now ? { immediate: true, force: true } : { duration: 1.2 })
+    lenis.scrollTo(y, now ? { immediate: true, force: true } : { duration: .5 })
   }
   return (kit = { get reduce() { return preference.matches }, light, lenis, goTo, freezeScroll })
 }
