@@ -154,14 +154,20 @@ html.screening { overflow: hidden; }
   .alpine-action, .alpine-caption { gap: 9px; }
   .alpine-label { font-size: 15px; }
 }
-/* 极宽显示器和外折屏限制裁切，保留尾翼、车轮和前唇。 */
+/* 只有超出安全画幅的部分才需要柔化边缘，24∶10 显示器和 20∶9 手机保持净屏。 */
 @media (min-aspect-ratio: 12/5) {
   .alpine-screen, .js[data-intro] body::after { max-width: 240dvh; margin: auto; }
-  .alpine-screen { mask-image: linear-gradient(90deg, transparent, #000 6% 94%, transparent); }
+  .alpine-screen {
+    --feather: clamp(0px, 100vw - 240dvh, 6%);
+    mask-image: linear-gradient(90deg, transparent, #000 var(--feather) calc(100% - var(--feather)), transparent);
+  }
 }
 @media (max-aspect-ratio: 9/20) {
-  .alpine-screen, .js[data-intro] body::after { max-height: 222vw; margin: auto; }
-  .alpine-screen { mask-image: linear-gradient(transparent, #000 9% 91%, transparent); }
+  .alpine-screen, .js[data-intro] body::after { max-height: calc(2000vw / 9); margin: auto; }
+  .alpine-screen {
+    --feather: clamp(0px, 100dvh - 2000vw / 9, 9%);
+    mask-image: linear-gradient(transparent, #000 var(--feather) calc(100% - var(--feather)), transparent);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .alpine *, .alpine, .alpine-dial::after { animation: none !important; transition: none !important; }
