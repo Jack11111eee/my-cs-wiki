@@ -95,6 +95,16 @@ export function createPlayer(stage, base, state, leave) {
     video.onprogress = video.ontimeupdate = () => {
       if (video === active && video === visible && !stopped()) update()
     }
+    if (!compact && (shot === 'ignition' || shot === 'launch')) {
+      // 蜂窝网络下有些浏览器只预载约 0.3 秒。缓存不足以跨过第一处剪辑时，
+      // 让解码器先定位到首帧。只做一次，且不对已经上屏的影片操作。
+      video.onsuspend = () => {
+        video.onsuspend = null
+        if (video !== queued || stopped() || video.error || video.seeking) return
+        const { buffered } = video
+        if (buffered.length && buffered.end(0) < .76) video.currentTime = 0
+      }
+    }
     video.src = path(shot, camera) + '.mp4'
     return video
   }
@@ -102,7 +112,7 @@ export function createPlayer(stage, base, state, leave) {
   function release(video) {
     if (!video) return
     video.oncanplay = video.onplaying = video.onended = video.onerror = video.onwaiting = null
-    video.onloadedmetadata = video.onseeked = video.ontimeupdate = video.onprogress = null
+    video.onloadedmetadata = video.onseeked = video.ontimeupdate = video.onprogress = video.onsuspend = null
     video.pause()
     video.removeAttribute('src')
     video.load()
