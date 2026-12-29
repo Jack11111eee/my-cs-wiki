@@ -6,153 +6,129 @@
 html.screening { overflow: hidden; }
 
 .alpine {
-  --inset: clamp(26px, 4vw, 86px);
-  --top: max(clamp(24px, 4.6vh, 64px), env(safe-area-inset-top));
-  --base: max(clamp(30px, 5.5vh, 64px), env(safe-area-inset-bottom));
-  --gold: #ffd293;
+  --base: max(clamp(24px, 5.6vh, 66px), calc(env(safe-area-inset-bottom) + 12px));
+  --target: clamp(44px, 3.7vw, 56px);
+  --ease: cubic-bezier(.2, .7, .2, 1);
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
   margin: 0; border: 0; padding: 0; overflow: hidden; overscroll-behavior: contain;
-  font-family: var(--sans); color: #fffaf2; background: #08090b; line-height: 1; user-select: none;
+  font-family: var(--sans); color: #fff; background: #08090b; line-height: 1; user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 .alpine::backdrop { background: transparent; }
 .alpine:not([open]) { display: none; }
-.alpine-screen, .alpine-shade, .alpine-screen video, .alpine-start { position: absolute; inset: 0; width: 100%; height: 100%; }
+.alpine-screen, .alpine-shade, .alpine-screen video { position: absolute; inset: 0; width: 100%; height: 100%; }
 .alpine-screen video { object-fit: cover; pointer-events: none; }
 .alpine-screen video[hidden] { display: none; }
 .alpine-shade {
-  background:
-    linear-gradient(to bottom, rgb(12 16 23 / 59%), transparent 23%, transparent 63%, rgb(6 9 14 / 83%)),
-    radial-gradient(ellipse 86% 88%, transparent 52%, rgb(5 8 11 / 28%));
-  transition: opacity .38s;
+  pointer-events: none;
+  background: linear-gradient(to top, rgb(3 7 14 / 66%), rgb(3 7 14 / 45%) calc(var(--base) + 24px), transparent calc(var(--base) + 130px));
+  transition: opacity .42s;
 }
-.alpine[data-sun="night"] .alpine-shade { opacity: .68; }
-.alpine button { border: 0; padding: 0; background: transparent; touch-action: manipulation; cursor: pointer; }
-.alpine svg { flex: none; display: block; }
-.alpine button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
-.alpine-signature, .alpine-caption, .alpine-action {
-  position: absolute; pointer-events: none;
-  text-shadow: 0 1px 10px rgb(4 6 8 / 45%);
-  transition: opacity .44s, transform .62s cubic-bezier(.2,.65,.15,1);
+.alpine[data-sun="night"] .alpine-shade { opacity: .7; }
+.alpine button {
+  border: 0; padding: 0; background: transparent; touch-action: manipulation; cursor: pointer;
+  border-radius: 99px; outline: none;
 }
-.alpine-signature, .alpine-controls { position: absolute; top: var(--top); display: flex; align-items: center; }
-.alpine-signature { left: max(var(--inset), env(safe-area-inset-left)); gap: 14px; height: 44px; }
-.alpine-signature svg { width: 52px; }
-.alpine[open]:not(.rolling) .alpine-signature g {
-  stroke-dasharray: 88; animation: alpine-draw 1.2s cubic-bezier(.28,.63,.14,1) both;
+.alpine svg {
+  display: block; width: 20px; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;
 }
-.alpine[open]:not(.rolling) .alpine-signature svg > :first-child { animation: alpine-sun 1s .12s ease-out backwards; }
-.alpine-signature div { font: 400 20px/1.15 var(--serif); letter-spacing: .16em; }
-.alpine-signature small { display: block; margin-top: 7px; font: 500 9px/1 Arial, sans-serif; letter-spacing: .52em; }
 .alpine-controls {
-  right: max(var(--inset), env(safe-area-inset-right)); gap: 3px;
-  filter: drop-shadow(0 1px 4px rgb(5 9 12 / 40%)); transition: opacity .35s;
+  position: absolute; inset: 0; padding-bottom: var(--base);
+  display: flex; justify-content: center; align-items: flex-end;
+  transition: opacity .36s;
 }
-.alpine-controls button {
-  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
-  transition: color .2s, background .2s;
+@starting-style {
+  .alpine[open] .alpine-controls { opacity: 0; }
 }
-.alpine-controls svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
-.alpine-controls .alpine-skip {
-  position: relative; display: flex; justify-content: center; gap: 10px; margin-left: 15px;
-  width: auto; font: 400 14px/1 var(--sans); letter-spacing: .14em;
-}
-.alpine-skip::before { content: ''; height: 16px; margin-right: 14px; width: 1px; background: rgb(255 255 255 / 50%); }
-.alpine-skip svg { transition: transform .3s; }
-.alpine-caption {
-  display: flex; flex-direction: column; align-items: flex-start; gap: clamp(11px, 1.65vh, 17px);
-  left: max(var(--inset), env(safe-area-inset-left)); right: max(var(--inset), env(safe-area-inset-right)); bottom: var(--base);
-}
-.alpine-place { font: italic clamp(42px, 4.75vw, 86px)/1 Georgia, 'Times New Roman', serif; letter-spacing: .018em; }
-.alpine-car { display: flex; align-items: center; gap: 9px; font: 500 clamp(11px, .88vw, 15px)/1 Arial, sans-serif; letter-spacing: .22em; }
-.alpine-car i { width: 15px; height: 12px; transform: skewX(-24deg); background: linear-gradient(to right, #68b9ec 33.33%, #425fbd 33.33% 66.67%, #ef4144 66.67%); }
-
+/* 主键的命中区铺满画面，辅助操作在它上方。键盘焦点始终圈在可见的按键上。 */
+.alpine-start::before { content: ''; position: absolute; inset: 0; }
+.alpine-start { margin: 0 clamp(8px, 1.3vw, 22px); }
 .alpine-action {
-  bottom: var(--base); right: max(var(--inset), env(safe-area-inset-right)); width: max-content;
-  display: flex; flex-direction: row-reverse; align-items: center; gap: 18px; pointer-events: auto;
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 12px;
+  width: clamp(124px, 9.2vw, 148px); height: 46px; margin-block: 1px;
+  border-radius: inherit; background: rgb(14 17 23 / 43%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 34%), 0 2px 16px rgb(0 0 0 / 7%);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  font: 500 16px/1 var(--sans); letter-spacing: .16em; white-space: nowrap;
+  transition: transform .36s var(--ease), background .28s, box-shadow .28s;
 }
-.alpine-dial {
-  position: relative; isolation: isolate; display: grid; place-items: center;
-  width: clamp(60px, min(10.7vh, 6.4vw), 98px); aspect-ratio: 1;
+.alpine-lamp {
+  width: 5px; height: 5px; border-radius: 50%; background: #ff6551;
+  box-shadow: 0 0 8px #ff453a; transition: box-shadow .32s, background .32s;
 }
-.alpine-dial::before, .alpine-dial::after {
-  content: ''; position: absolute; inset: 10%; border-radius: 50%; border: 1px solid rgb(255 243 223 / 75%);
-  background: rgb(10 14 18 / 32%); box-shadow: inset 0 0 16px rgb(255 244 208 / 9%);
-  transition: background .3s, border-color .3s;
+.alpine[data-shot="idle"] .alpine-action { gap: 7px; padding-left: .16em; }
+.alpine-action svg { width: 18px; transition: transform .38s var(--ease); }
+.alpine-start:active .alpine-action { transform: scale(.945); transition-duration: .09s; }
+.alpine.paused .alpine-action {
+  background: transparent; box-shadow: none; font-size: 14px; font-weight: 400;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  text-shadow: 0 1px 6px #0008;
 }
-.alpine-dial::after { z-index: -1; background: none; animation: alpine-pulse 2.75s ease-out infinite; }
-.alpine-scale { position: absolute; inset: 0; width: 100%; opacity: .88; transition: transform .65s cubic-bezier(.2,.8,.08,1); }
-.alpine-glyph { width: 35%; position: relative; }
-.alpine-label { text-align: right; font: 400 clamp(17px, 1.45vw, 24px)/1.35 var(--serif); letter-spacing: .25em; }
-.alpine-label small { display: block; margin-bottom: .52em; font: 500 .54em/1.3 Arial, sans-serif; letter-spacing: .4em; color: var(--gold); }
-.alpine-start[aria-disabled="true"] { cursor: default; }
-.alpine button.alpine-start:focus-visible { outline: none; }
-.alpine-start:focus-visible .alpine-dial::before { border: 2px solid var(--gold); box-shadow: 0 0 16px #ffc66a4f; }
-.alpine-start:active .alpine-dial { transform: scale(.92); }
-.alpine[data-shot="ignition"] .alpine-scale { transform: rotate(260deg); }
-.alpine[data-shot="idle"] .alpine-scale { transform: rotate(120deg); }
-.alpine[data-shot="launch"] .alpine-scale { transform: rotate(415deg); }
-.alpine:is([data-shot="idle"], [data-shot="launch"]) .alpine-dial::before { border-color: var(--gold); background: rgb(255 174 64 / 24%); }
+.alpine-tool {
+  position: relative; z-index: 1; width: var(--target); height: 48px;
+  display: grid; place-items: center; color: rgb(255 255 255 / 84%);
+  transition: color .22s;
+}
+.alpine-tool svg {
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 48%));
+  transition: transform .32s var(--ease);
+}
+.alpine-tool::after {
+  content: attr(aria-label); pointer-events: none; position: absolute; bottom: calc(100% + 6px);
+  background: rgb(14 17 22 / 82%); color: white; padding: 8px 12px; border-radius: 7px;
+  font: 400 12px/1.3 var(--sans); letter-spacing: .05em; white-space: nowrap;
+  opacity: 0; transform: translateY(3px); transition: opacity .14s, transform .22s var(--ease);
+}
+.alpine-skip::after { content: '跳过'; }
+.alpine.keyboard .alpine-tool:focus, .alpine.keyboard .alpine-start:focus .alpine-action {
+  outline: 2px solid white; outline-offset: 3px; box-shadow: 0 0 0 6px rgb(8 11 17 / 58%);
+}
+.alpine.keyboard .alpine-tool:focus::after { opacity: 1; transform: none; }
+@media (hover: hover) and (pointer: fine) {
+  .alpine-tool:hover { color: white; }
+  .alpine-tool:hover svg { transform: scale(1.14); }
+  .alpine:not(.keyboard) .alpine-tool:hover::after { opacity: 1; transform: none; transition-delay: .38s; }
+  .alpine:not(.paused) .alpine-action:hover {
+    background: rgb(14 17 23 / 60%);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 65%), 0 5px 20px rgb(0 0 0 / 14%);
+  }
+  .alpine-action:hover .alpine-lamp { background: #ff866f; box-shadow: 0 0 12px 2px #ff453abf; }
+  .alpine-action:hover svg { transform: translateX(3px); }
+}
+.alpine-tool:active svg { transform: scale(.88); transition-duration: .09s; }
+.alpine.rolling .alpine-start { position: absolute; inset: 0; margin: 0; }
+.alpine.rolling .alpine-start[aria-disabled="true"] { cursor: default; }
+.alpine.rolling .alpine-action { display: none; }
+.alpine.rolling.immersive .alpine-controls { transition: none; }
 
-.alpine.rolling .alpine-caption, .alpine.rolling .alpine-signature,
-.alpine.rolling:not(.paused) .alpine-action { opacity: 0; transform: translateY(9px); }
-.alpine.rolling .alpine-shade { opacity: .28; }
-.alpine.rolling:not(.paused, .immersive) .alpine-controls:not(:hover, :focus-within) { opacity: .68; }
-/* 净屏后保留键盘导航，让指针落在对话框上，避免误触透明的整屏按钮。 */
+/* 净屏时由对话框接住第一次轻触，透明按钮不能截获手势。 */
 .alpine.immersive { cursor: none; touch-action: manipulation; }
 .alpine.immersive * { pointer-events: none; }
-.alpine.immersive :is(.alpine-shade, .alpine-signature, .alpine-caption, .alpine-action, .alpine-controls) { opacity: 0; }
-.alpine:is(.rolling, .paused, .immersive) .alpine-dial::after { animation: none; opacity: 0; }
-.alpine-loading { display: none; position: absolute; width: 52px; height: 2px; left: calc(50% - 26px); bottom: 12px; background: var(--gold); opacity: 0; pointer-events: none; }
+.alpine.immersive :is(.alpine-shade, .alpine-controls) { opacity: 0; }
+.alpine-loading { display: none; position: absolute; width: 52px; height: 2px; left: calc(50% - 26px); bottom: 12px; background: white; opacity: 0; pointer-events: none; }
 .alpine.loading:not(.paused):is(.rolling, :not(.immersive)) .alpine-loading { display: block; animation: alpine-wait 1.4s .55s ease-in-out infinite; }
 .alpine.arrived, .alpine.skipped { pointer-events: none; opacity: 0; transition: opacity .72s ease-in-out; }
 .alpine.skipped { transition-duration: .22s; }
-@keyframes alpine-pulse { from { transform: scale(.96); opacity: .65; } 74%, to { transform: scale(1.65); opacity: 0; } }
 @keyframes alpine-wait { 0%, 100% { transform: scaleX(.1); opacity: 0; } 48% { transform: scaleX(1); opacity: 1; } }
-@keyframes alpine-draw { from { stroke-dashoffset: 88; } to { stroke-dashoffset: 0; } }
-@keyframes alpine-sun { from { opacity: 0; transform: translateY(7px); } }
 
-@media (hover: hover) {
-  .alpine-controls button:hover { background: rgb(255 255 255 / 15%); }
-  .alpine-controls .alpine-skip:hover { color: var(--gold); background: transparent; }
-  .alpine-skip:hover svg { transform: translateX(4px); }
-  .alpine:is([data-shot="approach"], [data-shot="scenic"]) .alpine-action:hover .alpine-scale { transform: rotate(60deg); }
-  .alpine[data-shot="idle"] .alpine-action:hover .alpine-scale { transform: rotate(180deg); }
-  .alpine-action:hover .alpine-dial::before { background: rgb(255 174 64 / 28%); }
+@media (max-width: 500px), (max-height: 520px) {
+  .alpine { --base: max(clamp(12px, 5.5vh, 46px), calc(env(safe-area-inset-bottom) + 10px)); }
+  .alpine-start { margin-inline: clamp(0px, 10vw - 33px, 10px); }
+  .alpine-action { width: clamp(94px, 30vw, 118px); font-size: 15px; gap: 10px; }
+  .alpine-tool:first-child::after { left: 0; }
+  .alpine-skip::after { right: 0; }
 }
-@media (max-width: 720px), (max-height: 520px) {
-  .alpine { --inset: clamp(16px, 5.6vw, 32px); --top: max(16px, env(safe-area-inset-top)); --base: max(26px, env(safe-area-inset-bottom)); }
-  .alpine-signature { gap: 9px; }
-  .alpine-signature svg { width: 37px; }
-  .alpine-signature div { font-size: 16px; }
-  .alpine-signature small { font-size: 8px; margin-top: 5px; letter-spacing: .38em; }
-  .alpine-controls { gap: 0; }
-  .alpine-controls svg { width: 18px; }
-  .alpine-controls .alpine-skip { font-size: 13px; margin-left: 4px; gap: 4px; }
-  .alpine-skip::before { display: none; }
-  .alpine-car { font-size: 10px; }
-  .alpine-place { font-size: 31px; }
-  .alpine-action { gap: 10px; }
-  .alpine-dial { width: 54px; }
-  .alpine-label { font-size: 16px; }
-}
-@media (max-width: 374px) {
-  .alpine-signature svg { display: none; }
-}
-@media (max-aspect-ratio: 4/5) and (max-width: 720px) {
-  .alpine-action { right: 0; left: 0; margin: auto; flex-direction: column; bottom: max(16%, calc(var(--base) + 55px)); }
-  .alpine-dial { width: clamp(64px, 19vw, 90px); }
-  .alpine-label { padding-left: .25em; text-align: center; font: 400 16px/1.4 var(--sans); }
-  .alpine-label small { display: none; }
-  .alpine-caption { flex-direction: row; align-items: center; justify-content: space-between; }
-  .alpine-place { font-size: 24px; }
-}
+/* 宽屏把按键让到路面上。点火与怠速正面镜头同裁切，亮灯时车身位置不跳。 */
 @media (min-aspect-ratio: 2/1) {
   .alpine { --base: max(4.1vh, env(safe-area-inset-bottom)); }
-  .alpine-dial { width: clamp(42px, 9.4vh, 72px); }
-  .alpine-place { font-size: clamp(27px, 6.4vh, 58px); }
-  .alpine-action, .alpine-caption { gap: 9px; }
-  .alpine-label { font-size: 15px; }
+  .alpine-screen video:is([data-shot="ignition"], [data-shot="idle"][data-camera="main"]) { object-position: 50% 56%; }
+}
+@media (min-aspect-ratio: 5/3) and (max-height: 520px) {
+  .alpine { --base: max(3.3vh, env(safe-area-inset-bottom)); }
+  .alpine-tool, .alpine-action { height: 44px; margin-block: 0; }
+  .alpine-screen video[data-camera="side"] { object-position: 50% 68%; }
+  .alpine-screen video:is([data-shot="ignition"], [data-shot="idle"][data-camera="main"]) { object-position: 50% 78%; }
 }
 /* 只有超出安全画幅的部分才需要柔化边缘，24∶10 显示器和 20∶9 手机保持净屏。 */
 @media (min-aspect-ratio: 12/5) {
@@ -170,5 +146,5 @@ html.screening { overflow: hidden; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .alpine *, .alpine, .alpine-dial::after { animation: none !important; transition: none !important; }
+  .alpine *, .alpine, .alpine-tool::after { animation: none !important; transition: none !important; }
 }
