@@ -153,7 +153,8 @@ defineExpose({ open })
     <div ref="stage" class="alpine-screen" aria-hidden="true" />
     <div class="alpine-shade" />
     <div class="alpine-controls">
-      <button v-if="waiting" class="alpine-tool" type="button" :aria-label="lightLabel" @click="player?.toggleSun()">
+      <!-- 显式加入 Tab 顺序，兼容默认跳过普通按钮的 macOS WebKit。 -->
+      <button v-if="waiting" class="alpine-tool" type="button" tabindex="0" :aria-label="lightLabel" @click="player?.toggleSun()">
         <svg v-if="state.sun === 'day'" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20.6 14A8.9 8.9 0 0 1 10 3.4 8.9 8.9 0 1 0 20.6 14Z"/>
         </svg>
@@ -161,7 +162,7 @@ defineExpose({ open })
           <circle cx="12" cy="12" r="4.4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>
         </svg>
       </button>
-      <button class="alpine-tool" type="button" :aria-label="audioLabel" @click="player?.toggleSound()">
+      <button class="alpine-tool" type="button" tabindex="0" :aria-label="audioLabel" @click="player?.toggleSound()">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path v-if="state.muted" d="M3 10v4M7.5 6v7m4.5-10v5m0 8v5m4.5-10v6M21 10v4M3 21 21 3"/>
           <path v-else d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/>
@@ -179,13 +180,13 @@ defineExpose({ open })
           </template>
         </span>
       </button>
-      <button class="alpine-tool" type="button" :aria-label="pauseLabel" @click="player?.togglePause()">
+      <button class="alpine-tool" type="button" tabindex="0" :aria-label="pauseLabel" @click="player?.togglePause()">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path v-if="state.paused" d="M6.5 4.5v15L19 12Z"/>
           <path v-else d="M8.5 5v14m7-14v14" stroke-width="2.25"/>
         </svg>
       </button>
-      <button class="alpine-tool alpine-skip" type="button" aria-label="跳过开场，进入首页" @click="leave(false)">
+      <button class="alpine-tool alpine-skip" type="button" tabindex="0" aria-label="跳过开场，进入首页" @click="leave(false)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13l9-6.5zM18.5 5.5v13"/></svg>
       </button>
     </div>
