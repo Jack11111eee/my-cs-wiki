@@ -341,7 +341,37 @@ export function createPlayer(stage, base, state, leave) {
     sound.stop()
   }
 
+  // 点火特写共 19 帧，按画面时间亮灯，预载和等待解码不计时。
+  let cancelLamps
+  function followLamps(video) {
+    cancelLamps?.()
+    if (state.lampFrame >= 19) return
+    if (reduce.matches) {
+      state.lampFrame = 19
+      return
+    }
+    const presented = !!video.requestVideoFrameCallback && !!video.cancelVideoFrameCallback
+    let id
+    function sample(_, frame) {
+      if (stopped() || active !== video || visible !== video) return
+      const time = frame?.mediaTime ?? video.currentTime
+      state.lampFrame = Math.min(19, Math.floor(time * 25 + .001))
+      if (state.lampFrame === 19) {
+        cancelLamps = null
+        return
+      }
+      id = presented ? video.requestVideoFrameCallback(sample) : requestAnimationFrame(sample)
+    }
+    cancelLamps = () => {
+      if (presented) video.cancelVideoFrameCallback(id)
+      else cancelAnimationFrame(id)
+      cancelLamps = null
+    }
+    sample()
+  }
+
   function pause() {
+    cancelLamps?.()
     active?.pause()
     if (visible !== active) visible?.pause()
     if (daylight) {
@@ -398,6 +428,8 @@ export function createPlayer(stage, base, state, leave) {
     }
     // 转屏时让点火和加速的声音跟着画面停下，等新机位就绪再从原处接上。
     if (same && !atRest(shot)) quiet()
+    cancelLamps?.()
+    if (shot === 'ignition' && !same) state.lampFrame = 0
     if (queued && (queued.error || !matches(queued))) {
       release(queued)
       queued = null
@@ -485,6 +517,7 @@ export function createPlayer(stage, base, state, leave) {
     const same = oldShot === state.shot
     if (firstFrame) show(video, same ? 240 : 0)
     else update()
+    if (state.shot === 'ignition') followLamps(video)
     // 正常播放时点火声后已经紧接着排好了怠速。
     const seamless = oldShot === 'ignition' && state.shot === 'idle' && sound.idleScheduled
     if (needsAudio || (firstFrame && !seamless && !(same && atRest(state.shot)))) sync()

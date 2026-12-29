@@ -7,7 +7,10 @@ import './prologue.css'
 
 const emit = defineEmits(['reveal'])
 const theatre = ref(null), stage = ref(null), start = ref(null)
-const state = reactive({ shot: 'approach', sun: 'day', twilight: '', covered: false, loading: false, muted: false, paused: false })
+const state = reactive({
+  shot: 'approach', sun: 'day', twilight: '', lampFrame: 0,
+  covered: false, loading: false, muted: false, paused: false
+})
 const exit = ref('')
 const hidden = ref(false), keyboard = ref(false), striking = ref(false)
 const immersive = computed(() => !state.paused && (hidden.value || state.covered))
@@ -23,6 +26,18 @@ const shots = {
 const current = computed(() => shots[state.shot])
 const waiting = computed(() => atRest(state.shot))
 const started = computed(() => state.shot === 'idle' || state.shot === 'launch')
+// 原片从第 0 帧计。两道日行灯与两个透镜各相隔一帧，切到全车时收光。
+const closeup = computed(() => state.shot === 'ignition')
+const eyeStyle = computed(() => {
+  if (!closeup.value) return
+  const frame = state.lampFrame
+  const glint = Math.max(0, Math.min(1, (18 - frame) / 3))
+  return {
+    '--intensity': frame < 4 ? .46 : Math.min(1, (19 - frame) / 4),
+    '--inner': frame >= 13 ? glint : 0,
+    '--outer': frame >= 14 ? glint : 0
+  }
+})
 const action = computed(() => state.paused ? '继续播放' : started.value ? '发车' : '点火')
 const lightLabel = computed(() => state.sun === 'day' ? '切换到夜晚' : '切换到白天')
 const audioLabel = computed(() => state.muted ? '开启声音' : '关闭声音')
@@ -32,7 +47,7 @@ let player, closing, hideTimer, keyTimer
 function hideControls() {
   clearTimeout(hideTimer)
   hideTimer = null
-  // 一直按住主键时保留按面，松手仍能收到这次点击。
+  // 按住主键时保留控件，松手仍能收到这次点击。
   if (waiting.value && start.value?.matches(':active')) return scheduleHide()
   hidden.value = true
 }
@@ -63,7 +78,7 @@ watch(() => state.loading, scheduleHide)
 // 只在操作状态切换时更新提示。推近和山口待机都能点火，换镜不唤醒界面。
 watch([waiting, () => state.paused], ([ready, paused], [wasReady]) => {
   if (paused || ready) return showControls()
-  // 影片立即开始，让按面完成下压与回弹后再收起，避免两侧图标先跳到中间。
+  // 先在原位淡出文字与图标，亮灯节奏独立跟随视频。
   if (wasReady && !useKit().reduce) {
     striking.value = true
     clearTimeout(keyTimer)
@@ -83,6 +98,7 @@ function open() {
   state.covered = false
   state.shot = 'approach'
   state.twilight = ''
+  state.lampFrame = 0
   document.documentElement.classList.add('screening')
   freezeScroll(true)
   light.suspend?.(true)
@@ -158,11 +174,14 @@ defineExpose({ open })
 <template>
   <dialog ref="theatre" class="alpine" aria-label="BMW M4 GT3 开场影片"
     :data-phase="current.phase" :data-shot="state.shot" :data-sun="state.sun"
-    :class="[exit, { immersive, keyboard, striking, rolling: !waiting, paused: state.paused, loading: state.loading }]"
+    :class="[exit, {
+      immersive, keyboard, striking, lighting: closeup && !state.paused,
+      rolling: !waiting, paused: state.paused, loading: state.loading
+    }]"
     @pointermove="pointer" @pointerdown="pointer" @click.self="pointer"
     @keydown="activate" @cancel.prevent="leave(false)" @close="nativeClose">
     <div ref="stage" class="alpine-screen" :data-light="state.twilight" aria-hidden="true" />
-    <div class="alpine-shade" />
+    <div class="alpine-shade" :class="{ backlight: closeup && state.lampFrame < 15 }" />
     <div class="alpine-controls">
       <!-- 显式加入 Tab 顺序，兼容默认跳过普通按钮的 macOS WebKit。 -->
       <button v-if="waiting || striking" :disabled="!waiting" class="alpine-tool" type="button" tabindex="0" :aria-label="lightLabel" @click="player?.toggleSun()">
@@ -182,9 +201,7 @@ defineExpose({ open })
       <button ref="start" class="alpine-start" type="button" autofocus :tabindex="waiting ? 0 : -1"
         :aria-disabled="!waiting && !state.paused" :aria-label="waiting || state.paused ? action : current.status"
         @pointerdown.left="player?.prime()" @click="player?.advance()">
-        <span class="alpine-action" aria-hidden="true">
-          <span class="alpine-cap">{{ state.paused ? '已暂停' : action }}</span>
-        </span>
+        <span class="alpine-action" aria-hidden="true">{{ state.paused ? '已暂停' : action }}</span>
       </button>
       <button class="alpine-tool" type="button" tabindex="0" :aria-label="pauseLabel" @click="player?.togglePause()">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -195,6 +212,19 @@ defineExpose({ open })
       <button class="alpine-tool alpine-skip" type="button" tabindex="0" aria-label="跳过开场，进入首页" @click="leave(false)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13l9-6.5zM18.5 5.5v13"/></svg>
       </button>
+    </div>
+    <!-- 灯带只负责显示，始终与中央按钮对齐。操作层收起后仍可跟随影片亮灯。 -->
+    <div class="alpine-eyes" aria-hidden="true" :class="{ awake: closeup && state.lampFrame >= 4 }" :style="eyeStyle">
+      <svg v-for="side in 2" :key="side" viewBox="0 0 60 20">
+        <g :data-lit="started || (closeup && state.lampFrame >= 5)">
+          <path d="M1 1 9.8 11Q12 13.5 16 13.5H24L26 16H14Q10.5 16 8 13Z"/>
+          <circle cx="15" cy="7.8" r="2.1"/>
+        </g>
+        <g :data-lit="started || (closeup && state.lampFrame >= 4)">
+          <path d="M18 3 27 12Q28.6 13.5 32 13.5L59 14.6 52 16H30Q26 16 24 13Z"/>
+          <circle cx="35" cy="7.8" r="2.35"/>
+        </g>
+      </svg>
     </div>
     <div class="alpine-loading" aria-hidden="true" />
     <div class="sr" role="status">{{ state.paused ? '已暂停' : current.status }}</div>
