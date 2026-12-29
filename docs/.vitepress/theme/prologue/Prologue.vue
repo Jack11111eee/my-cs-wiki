@@ -7,9 +7,9 @@ import './prologue.css'
 
 const emit = defineEmits(['reveal'])
 const theatre = ref(null), stage = ref(null), start = ref(null)
-const state = reactive({ shot: 'approach', sun: 'day', covered: false, loading: false, muted: false, paused: false })
+const state = reactive({ shot: 'approach', sun: 'day', twilight: '', covered: false, loading: false, muted: false, paused: false })
 const exit = ref('')
-const hidden = ref(false), keyboard = ref(false)
+const hidden = ref(false), keyboard = ref(false), striking = ref(false)
 const immersive = computed(() => !state.paused && (hidden.value || state.covered))
 // 片头和熄灯后的各个机位同属待机。亮灯后的怠速仍属点火，只有再次操作才发车。
 const standby = { phase: 'standby', status: '待机，等待点火' }
@@ -27,11 +27,13 @@ const action = computed(() => state.paused ? '继续播放' : started.value ? '�
 const lightLabel = computed(() => state.sun === 'day' ? '切换到夜晚' : '切换到白天')
 const audioLabel = computed(() => state.muted ? '开启声音' : '关闭声音')
 const pauseLabel = computed(() => state.paused ? '继续播放' : '暂停播放')
-let player, closing, hideTimer
+let player, closing, hideTimer, keyTimer
 
 function hideControls() {
   clearTimeout(hideTimer)
   hideTimer = null
+  // 一直按住主键时保留按面，松手仍能收到这次点击。
+  if (waiting.value && start.value?.matches(':active')) return scheduleHide()
   hidden.value = true
 }
 
@@ -42,6 +44,7 @@ function scheduleHide() {
 }
 
 function showControls() {
+  striking.value = false
   clearTimeout(hideTimer)
   hideTimer = null
   hidden.value = false
@@ -58,9 +61,15 @@ function pointer(event) {
 
 watch(() => state.loading, scheduleHide)
 // 只在操作状态切换时更新提示。推近和山口待机都能点火，换镜不唤醒界面。
-watch([waiting, () => state.paused], ([ready, paused]) => {
-  if (paused || ready) showControls()
-  else hideControls()
+watch([waiting, () => state.paused], ([ready, paused], [wasReady]) => {
+  if (paused || ready) return showControls()
+  // 影片立即开始，让按面完成下压与回弹后再收起，避免两侧图标先跳到中间。
+  if (wasReady && !useKit().reduce) {
+    striking.value = true
+    clearTimeout(keyTimer)
+    keyTimer = setTimeout(() => { striking.value = false }, 260)
+  }
+  hideControls()
 })
 
 function open() {
@@ -73,6 +82,7 @@ function open() {
   state.paused = false
   state.covered = false
   state.shot = 'approach'
+  state.twilight = ''
   document.documentElement.classList.add('screening')
   freezeScroll(true)
   light.suspend?.(true)
@@ -82,6 +92,7 @@ function open() {
 }
 
 function close() {
+  clearTimeout(keyTimer)
   clearTimeout(closing)
   clearTimeout(hideTimer)
   if (!player && !theatre.value?.open) return
@@ -147,14 +158,14 @@ defineExpose({ open })
 <template>
   <dialog ref="theatre" class="alpine" aria-label="BMW M4 GT3 开场影片"
     :data-phase="current.phase" :data-shot="state.shot" :data-sun="state.sun"
-    :class="[exit, { immersive, keyboard, rolling: !waiting, paused: state.paused, loading: state.loading }]"
+    :class="[exit, { immersive, keyboard, striking, rolling: !waiting, paused: state.paused, loading: state.loading }]"
     @pointermove="pointer" @pointerdown="pointer" @click.self="pointer"
     @keydown="activate" @cancel.prevent="leave(false)" @close="nativeClose">
-    <div ref="stage" class="alpine-screen" aria-hidden="true" />
+    <div ref="stage" class="alpine-screen" :data-light="state.twilight" aria-hidden="true" />
     <div class="alpine-shade" />
     <div class="alpine-controls">
       <!-- 显式加入 Tab 顺序，兼容默认跳过普通按钮的 macOS WebKit。 -->
-      <button v-if="waiting" class="alpine-tool" type="button" tabindex="0" :aria-label="lightLabel" @click="player?.toggleSun()">
+      <button v-if="waiting || striking" :disabled="!waiting" class="alpine-tool" type="button" tabindex="0" :aria-label="lightLabel" @click="player?.toggleSun()">
         <svg v-if="state.sun === 'day'" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20.6 14A8.9 8.9 0 0 1 10 3.4 8.9 8.9 0 1 0 20.6 14Z"/>
         </svg>
@@ -172,12 +183,7 @@ defineExpose({ open })
         :aria-disabled="!waiting && !state.paused" :aria-label="waiting || state.paused ? action : current.status"
         @pointerdown.left="player?.prime()" @click="player?.advance()">
         <span class="alpine-action" aria-hidden="true">
-          <template v-if="state.paused">已暂停</template>
-          <template v-else>
-            <span v-if="!started" class="alpine-lamp" />
-            {{ action }}
-            <svg v-if="started" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></svg>
-          </template>
+          <span class="alpine-cap">{{ state.paused ? '已暂停' : action }}</span>
         </span>
       </button>
       <button class="alpine-tool" type="button" tabindex="0" :aria-label="pauseLabel" @click="player?.togglePause()">

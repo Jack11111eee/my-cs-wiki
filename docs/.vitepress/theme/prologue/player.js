@@ -44,6 +44,106 @@ function preferCompact(fallback) {
   return fallback
 }
 
+// 同一机位的两套片源逐帧对应。原片一直播放，新片在下面先定位到即将到达的帧，
+// 再等原片追上。两片都按原速走，避免在 WebKit 上调速导致画面跳到关键帧。
+function blendDaylight(from, to, state, finish) {
+  let frame, timer, last, started, duration, drift
+  // 循环片只有首帧是关键帧。越靠后，解码需要的提前量越大。
+  let mix = 0, lead = from.loop ? Math.max(.24, .1 + from.currentTime * .08) : .24
+  const forward = () => state.sun === to.dataset.sun
+
+  function position() {
+    to.pause()
+    started = drift = null
+    const time = from.currentTime
+    const remaining = from.duration - time
+    // 临近片尾直接预备下一圈，省去从头解码整段。
+    const ahead = from.loop && remaining < 1.15 ? Math.max(lead, remaining) : lead
+    const seek = state.paused ? time : time + ahead
+    to.currentTime = from.loop ? seek % to.duration : Math.min(seek, to.duration - .001)
+  }
+
+  function aligned(now) {
+    if (to.readyState < 2 || to.seeking || from.seeking) return false
+    let gap = from.currentTime - to.currentTime
+    if (from.loop) gap -= Math.round(gap / from.duration) * from.duration
+    if (state.paused) return Math.abs(gap) < .02
+    if (started == null) {
+      // 给解码器约半帧的启动余量。
+      if (gap < -.023 || from.paused) return false
+      started = now
+      to.play().catch(error => {
+        if (error.name !== 'AbortError') finish(false)
+      })
+      return false
+    }
+    if (to.paused || to.readyState < 3 || now - started < 75) return false
+    if (Math.abs(gap) <= (mix ? .055 : .025)) return true
+    // 网络或解码较慢时，按本次迟到量一次性留够提前量。只重定还没露面的候选。
+    if (!mix && now - started > 120) {
+      lead = Math.min(2, lead + Math.abs(gap) + .14)
+      position()
+    }
+    return false
+  }
+
+  function fadeTime() {
+    if (state.paused || from.dataset.shot !== 'approach') return 1600
+    // 渐变要么在硬切前结束，要么等两边都切完再开始。片头即将结束则让山口镜头接手。
+    const cut = [9, 12, 15, 20].find(t => t > Math.min(from.currentTime, to.currentTime))
+    const left = cut - Math.max(from.currentTime, to.currentTime)
+    return left >= .95 ? Math.min(1600, (left - .065) * 1000) : 0
+  }
+
+  function tick(now) {
+    const step = last == null ? 0 : Math.min(50, now - last)
+    last = now
+    if (!forward() && !mix) return finish(false)
+    if (aligned(now)) {
+      if (!duration) duration = fadeTime()
+      if (duration) {
+        mix += (forward() ? 1 : -1) * step / duration
+        if (mix >= 1 || mix <= 0 && !forward()) return finish(forward())
+        if (mix > .4 || !forward()) state.twilight = ''
+      }
+      drift = null
+    } else if (mix && !state.paused) {
+      // 后台恢复或新片中途失速时，先淡回仍在播放的原片，再在下层重新对帧。
+      drift ??= now
+      if (now - drift > 100) {
+        mix = Math.max(0, mix - step / 360)
+        if (!mix) {
+          duration = null
+          position()
+        }
+      }
+    }
+    from.style.opacity = mix ? 1 - mix * mix * (3 - 2 * mix) : ''
+    frame = requestAnimationFrame(tick)
+  }
+
+  function clear() {
+    cancelAnimationFrame(frame)
+    clearTimeout(timer)
+  }
+
+  function run() {
+    clear()
+    last = started = drift = null
+    timer = setTimeout(() => finish(false), 12000)
+    if (state.paused && to.readyState) position()
+    frame = requestAnimationFrame(tick)
+  }
+
+  to.onloadedmetadata = position
+  return {
+    to, run,
+    suspend() { clear(); to.pause() },
+    dispose() { clear(); to.onloadedmetadata = null; from.style.opacity = '' },
+    fail() { finish(false) }
+  }
+}
+
 // active 是选中的片源，visible 是最后开播或暂停对齐的画面。
 // queued 专供点火、怠速和出发。standby 只管自动转入风景和待机换机位。
 export function createPlayer(stage, base, state, leave) {
@@ -57,30 +157,30 @@ export function createPlayer(stage, base, state, leave) {
   const wide = matchMedia('(min-aspect-ratio: 3/2)')
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   const unavailable = new Set()
-  let active, visible, queued, standby, fade, timer, standbyTimer
+  let active, visible, queued, standby, fade, daylight, timer, standbyTimer
   let elapsed = 0, previousTime = 0
   let hidden = document.hidden, needsAudio = true
   const stopped = () => hidden || state.paused || signal.aborted
 
-  function path(shot, camera = 'main') {
+  function path(shot, camera = 'main', sun = state.sun) {
     // 海报始终复用首屏请求，实际视频按测得的速度选一套。
     const small = shot === 'poster' ? smallPoster : compact
     const framing = shot === 'approach' || shot === 'scenic' || shot === 'poster' ? wideLandscape : wide
     const name = shot + (camera === 'main' ? '' : '-' + camera)
-    return base + (small ? 'compact/' : '') + (framing.matches ? 'wide/' : 'tall/') + state.sun + '/' + name
+    return base + (small ? 'compact/' : '') + (framing.matches ? 'wide/' : 'tall/') + sun + '/' + name
   }
 
-  function matches(video) {
-    return video.src.endsWith(path(video.dataset.shot, video.dataset.camera) + '.mp4')
+  function matches(video, sun = state.sun) {
+    return video.src.endsWith(path(video.dataset.shot, video.dataset.camera, sun) + '.mp4')
   }
 
-  function prepare(shot, camera = 'main') {
+  function prepare(shot, camera = 'main', sun = state.sun) {
     const video = document.createElement('video')
     video.muted = video.defaultMuted = video.playsInline = true
     video.disablePictureInPicture = video.disableRemotePlayback = true
     video.dataset.shot = shot
     video.dataset.camera = camera
-    video.dataset.sun = state.sun
+    video.dataset.sun = sun
     video.loop = looping(shot)
     video.preload = 'auto'
     video.onerror = () => failed(video)
@@ -105,7 +205,7 @@ export function createPlayer(stage, base, state, leave) {
         if (buffered.length && buffered.end(0) < .76) video.currentTime = 0
       }
     }
-    video.src = path(shot, camera) + '.mp4'
+    video.src = path(shot, camera, sun) + '.mp4'
     return video
   }
 
@@ -131,11 +231,53 @@ export function createPlayer(stage, base, state, leave) {
     standby = null
   }
 
+  // 切换光线不抢走主播放器。即使另一套素材在下载，原片仍能结束、换机位或响应点火。
+  function cancelDaylight() {
+    if (!daylight) return
+    const { to, dispose } = daylight
+    daylight = null
+    dispose()
+    release(to)
+  }
+
+  function adjustDaylight() {
+    if (daylight || fade || !visible || visible !== active || !atRest(state.shot) ||
+        visible.dataset.sun === state.sun || signal.aborted || hidden) return
+    if (!state.paused && state.shot === 'approach' && visible.duration - visible.currentTime < 1.3) return
+    const from = visible, to = prepare(state.shot, from.dataset.camera)
+    stage.prepend(to)
+    const finish = (useTarget) => {
+      if (daylight?.to !== to) return
+      state.twilight = ''
+      daylight.dispose()
+      daylight = null
+      if (useTarget) {
+        release(from)
+        visible = to
+        if (active === from) active = to
+        previousTime = to.currentTime
+      } else {
+        release(to)
+        if (active === from) state.sun = from.dataset.sun
+      }
+      if (active !== visible) return
+      if (queued && !matches(queued)) {
+        release(queued)
+        queued = null
+      }
+      if (standby && !matches(standby)) dropStandby()
+      if (!stopped()) update()
+    }
+    daylight = blendDaylight(from, to, state, finish)
+    daylight.run()
+  }
+
   function failed(video) {
     if (signal.aborted) return
+    if (video === daylight?.to) return daylight.fail()
     if (video === standby) {
       // 候选机位不可用时继续播放旧片，避免每个 timeupdate 都重发同一请求。
-      unavailable.add(path(video.dataset.shot, video.dataset.camera))
+      unavailable.add(path(video.dataset.shot, video.dataset.camera, video.dataset.sun))
       dropStandby()
       elapsed = 0
       return
@@ -158,6 +300,7 @@ export function createPlayer(stage, base, state, leave) {
         release(video)
         active = visible
         state.sun = visible.dataset.sun
+        state.twilight = ''
         if (queued && !matches(queued)) {
           release(queued)
           queued = null
@@ -193,6 +336,10 @@ export function createPlayer(stage, base, state, leave) {
   function pause() {
     active?.pause()
     if (visible !== active) visible?.pause()
+    if (daylight) {
+      if (hidden || signal.aborted) daylight.suspend()
+      else daylight.run()
+    }
     standby?.pause()
     fade?.last.pause()
     fade?.animation.pause()
@@ -205,6 +352,8 @@ export function createPlayer(stage, base, state, leave) {
 
   function play() {
     if (stopped()) return
+    if (daylight) daylight.run()
+    else adjustDaylight()
     const video = active
     if (video.error) return failed(video)
     if (fade?.animation.playState === 'paused') fade.animation.play()
@@ -244,7 +393,8 @@ export function createPlayer(stage, base, state, leave) {
     }
     const video = active = queued?.src.endsWith(url) ? queued : prepare(shot, camera)
     if (video === queued) queued = null
-    // 弱网下提前点火或出发，等下一段能播再停。切换昼夜和画幅则定格对齐。
+    // 弱网下提前点火或出发，等下一段能播再停。只有转屏重构时需要定格对齐。
+    if (same) cancelDaylight()
     if (same || !atRest(visible?.dataset.shot)) visible?.pause()
     state.shot = shot
     if (!same) state.covered = false
@@ -282,9 +432,11 @@ export function createPlayer(stage, base, state, leave) {
   }
 
   function show(video, duration) {
+    cancelDaylight()
     finishFade()
     const last = visible
     visible = video
+    if (state.sun === video.dataset.sun) state.twilight = ''
     if (!last || last.dataset.shot !== state.shot || last.dataset.camera !== video.dataset.camera) elapsed = 0
     previousTime = video.currentTime
     if (last?.animate && duration && !reduce.matches) {
@@ -293,8 +445,12 @@ export function createPlayer(stage, base, state, leave) {
         ? last.animate([{ opacity: 1 }, { opacity: 0 }], timing)
         : changeCamera(last, video, timing)
       fade = { last, animation }
-      animation.onfinish = () => finishFade()
+      animation.onfinish = () => {
+        finishFade()
+        adjustDaylight()
+      }
     } else release(last)
+    adjustDaylight()
     if (!stopped()) update()
   }
 
@@ -347,8 +503,8 @@ export function createPlayer(stage, base, state, leave) {
     }
     if (!atRest(shot)) return
     if (shot === 'approach') {
-      if (duration - currentTime > 12 || unavailable.has(path('scenic'))) return
-      if (!standby) standby = prepare('scenic')
+      if (duration - currentTime > 12 || unavailable.has(path('scenic', 'main', active.dataset.sun))) return
+      if (!standby) standby = prepare('scenic', 'main', active.dataset.sun)
       if (!active.ended) return
     } else {
       // 从媒体时间累计实际播放量，原生循环时只补上跨过片尾的时间。
@@ -360,13 +516,14 @@ export function createPlayer(stage, base, state, leave) {
         const index = cameras.indexOf(camera)
         for (let offset = 1; offset < cameras.length; offset++) {
           const candidate = cameras[(index + offset) % cameras.length]
-          if (unavailable.has(path(shot, candidate))) continue
-          standby = prepare(shot, candidate)
+          if (unavailable.has(path(shot, candidate, active.dataset.sun))) continue
+          standby = prepare(shot, candidate, active.dataset.sun)
           break
         }
       }
       if (elapsed < cameraLoops * duration || !standby) return
     }
+    if (daylight && looping(shot)) return
     if (!standby.paused) return
     const video = standby
     if (!video.parentNode) stage.prepend(video)
@@ -413,18 +570,23 @@ export function createPlayer(stage, base, state, leave) {
   function toggleSun() {
     if (signal.aborted || !atRest(state.shot)) return
     state.sun = state.sun === 'day' ? 'night' : 'day'
-    cue(state.shot, active.dataset.camera)
+    state.twilight = !reduce.matches && visible && visible.dataset.sun !== state.sun ? state.sun : ''
+    if (reduce.matches || !visible || active !== visible) cue(state.shot, active.dataset.camera)
+    else adjustDaylight()
   }
 
   function visibility() {
     hidden = document.hidden
     if (hidden) pause()
-    else play()
+    else if (state.paused) {
+      if (daylight) daylight.run()
+      else adjustDaylight()
+    } else play()
   }
 
   function reframe() {
     // 同一次转屏可能越过两处分界。只替换画幅确实发生变化的镜头。
-    if (!matches(active)) return cue(state.shot, active.dataset.camera)
+    if (!matches(active, active.dataset.sun)) return cue(state.shot, active.dataset.camera)
     if (queued && !matches(queued)) {
       const shot = queued.dataset.shot
       release(queued)
@@ -440,6 +602,7 @@ export function createPlayer(stage, base, state, leave) {
   function dispose() {
     stop()
     sound.dispose()
+    cancelDaylight()
     finishFade()
     dropStandby()
     release(queued)
