@@ -11,14 +11,23 @@ const state = reactive({ shot: 'approach', sun: 'day', covered: false, loading: 
 const exit = ref('')
 const hidden = ref(false)
 const immersive = computed(() => !state.paused && (hidden.value || state.covered))
+// 片头和熄灯后的各个机位同属待机。亮灯后的怠速仍属点火，只有再次操作才发车。
+const standby = { phase: 'standby', status: '待机，等待点火' }
+const shots = {
+  approach: standby,
+  scenic: standby,
+  ignition: { phase: 'ignition', status: '正在点火' },
+  idle: { phase: 'ignition', status: '已点火，等待发车' },
+  launch: { phase: 'launch', status: '正在发车' }
+}
+const current = computed(() => shots[state.shot])
 const waiting = computed(() => atRest(state.shot))
 const started = computed(() => state.shot === 'idle' || state.shot === 'launch')
-const action = computed(() => state.paused ? '继续播放' : started.value ? '加速出发' : '启动引擎')
+const action = computed(() => state.paused ? '继续播放' : started.value ? '发车' : '点火')
 const legend = computed(() => state.paused ? 'RESUME' : started.value ? 'LAUNCH' : 'IGNITION')
 const lightLabel = computed(() => state.sun === 'day' ? '切换到夜晚' : '切换到白天')
 const audioLabel = computed(() => state.muted ? '开启声音' : '关闭声音')
 const pauseLabel = computed(() => state.paused ? '继续播放' : '暂停播放')
-const status = { approach: '等待点火', scenic: '等待点火', ignition: '正在点火', idle: '发动机怠速，等待出发', launch: '加速驶入首页' }
 let player, closing, hideTimer, keyboard = false
 
 function hideControls() {
@@ -136,13 +145,14 @@ defineExpose({ open })
 
 <template>
   <dialog ref="theatre" class="alpine" aria-label="比特碎金笺 · 阿尔卑斯山开场影片"
-    :data-shot="state.shot" :data-sun="state.sun" :class="[exit, { immersive, rolling: !waiting, paused: state.paused, loading: state.loading }]"
+    :data-phase="current.phase" :data-shot="state.shot" :data-sun="state.sun"
+    :class="[exit, { immersive, rolling: !waiting, paused: state.paused, loading: state.loading }]"
     @pointermove="pointer" @pointerdown="pointer" @click.self="pointer"
     @keydown="activate" @cancel.prevent="leave(false)" @close="nativeClose">
     <div ref="stage" class="alpine-screen" aria-hidden="true" />
     <div class="alpine-shade" />
     <button class="alpine-start" type="button" autofocus :tabindex="waiting || state.paused ? 0 : -1"
-      :aria-disabled="!waiting && !state.paused" :aria-label="waiting || state.paused ? action : status[state.shot]"
+      :aria-disabled="!waiting && !state.paused" :aria-label="waiting || state.paused ? action : current.status"
       @pointerdown.left="player?.prime()" @click="player?.advance()">
       <span class="alpine-action">
         <span class="alpine-dial" aria-hidden="true">
@@ -193,6 +203,6 @@ defineExpose({ open })
       <div class="alpine-car"><i></i>BMW M4 GT3</div>
     </div>
     <div class="alpine-loading" aria-hidden="true" />
-    <div class="sr" role="status">{{ state.paused ? '已暂停' : status[state.shot] }}</div>
+    <div class="sr" role="status">{{ state.paused ? '已暂停' : current.status }}</div>
   </dialog>
 </template>

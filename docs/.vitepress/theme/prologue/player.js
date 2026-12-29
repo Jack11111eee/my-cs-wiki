@@ -52,7 +52,7 @@ export function createPlayer(stage, base, state, leave) {
   const sound = createSound(compact)
   const events = new AbortController()
   const { signal } = events
-  // 远景和熄灯壁纸留有足够的横向空间，横放的平板可直接用宽幅。海报见 config.mts。
+  // 远景和熄灯机位留有足够的横向空间，横放的平板可直接用宽幅。首帧见 config.mts。
   const wideLandscape = matchMedia('(min-aspect-ratio: 5/4)')
   const wide = matchMedia('(min-aspect-ratio: 3/2)')
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
