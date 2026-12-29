@@ -241,9 +241,16 @@ export function createPlayer(stage, base, state, leave) {
   }
 
   function adjustDaylight() {
-    if (daylight || fade || !visible || visible !== active || !atRest(state.shot) ||
+    if (daylight || !visible || visible !== active || !atRest(state.shot) ||
         visible.dataset.sun === state.sun || signal.aborted || hidden) return
-    if (!state.paused && state.shot === 'approach' && visible.duration - visible.currentTime < 1.3) return
+    // 暂停期间曝光动画也停着，不能等它的结束事件再换光。
+    if (fade && !state.paused) return
+    if (fade) finishFade()
+    if (!state.paused && state.shot === 'approach' && visible.duration - visible.currentTime < 1.3) {
+      // 通常由下一镜接手。若风景片缺失，仍可在已经停下的末帧换光。
+      if (visible.ended && !standby) cue(state.shot)
+      return
+    }
     const from = visible, to = prepare(state.shot, from.dataset.camera)
     stage.prepend(to)
     const finish = (useTarget) => {
@@ -280,6 +287,7 @@ export function createPlayer(stage, base, state, leave) {
       unavailable.add(path(video.dataset.shot, video.dataset.camera, video.dataset.sun))
       dropStandby()
       elapsed = 0
+      if (active.ended) adjustDaylight()
       return
     }
     if (video !== active) return
@@ -347,7 +355,10 @@ export function createPlayer(stage, base, state, leave) {
     clearTimeout(timer)
     clearTimeout(standbyTimer)
     // 预载好的下一段可能不会再触发 canplay。
-    if (state.paused && active) ready(active)
+    if (state.paused && active) {
+      ready(active)
+      adjustDaylight()
+    }
   }
 
   function play() {
@@ -483,7 +494,10 @@ export function createPlayer(stage, base, state, leave) {
     if (video !== active || stopped()) return
     if (state.shot === 'launch') leave(true)
     else if (state.shot === 'ignition') cue('idle')
-    else if (state.shot === 'approach') update()
+    else if (state.shot === 'approach') {
+      update()
+      if (!standby) adjustDaylight()
+    }
   }
 
   function update() {
